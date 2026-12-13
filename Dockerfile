@@ -8,6 +8,6 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY agentkit ./agentkit
 COPY demos ./demos
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir ".[web,genomics]"
 RUN python -c "import agentkit, demos.genomics.web; print('import ok')"
 CMD ["sh", "-c", "exec python -m demos.genomics.web --host 0.0.0.0 --port ${PORT:-7860}"]
