@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 from typing import Any
-
+import pandas as pd
 from sklearn.metrics import adjusted_rand_score
 
 from agentkit.agent import AgentResult
