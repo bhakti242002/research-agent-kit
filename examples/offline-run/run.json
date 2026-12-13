@@ -1,0 +1,101 @@
+{
+  "question": "What cell populations are in this sample and which genes mark them?",
+  "model": "scripted:full_workflow",
+  "data": "synthetic",
+  "stopped_reason": "answered",
+  "tool_steps": [
+    {
+      "step": 1,
+      "name": "load_dataset",
+      "ok": true,
+      "blocked": false,
+      "seconds": 1.304
+    },
+    {
+      "step": 2,
+      "name": "qc_summary",
+      "ok": true,
+      "blocked": false,
+      "seconds": 0.012
+    },
+    {
+      "step": 3,
+      "name": "filter_cells_and_genes",
+      "ok": true,
+      "blocked": false,
+      "seconds": 0.019
+    },
+    {
+      "step": 4,
+      "name": "normalize_and_log",
+      "ok": true,
+      "blocked": false,
+      "seconds": 2.784
+    },
+    {
+      "step": 5,
+      "name": "select_variable_genes",
+      "ok": true,
+      "blocked": false,
+      "seconds": 1.796
+    },
+    {
+      "step": 6,
+      "name": "run_pca",
+      "ok": true,
+      "blocked": false,
+      "seconds": 0.148
+    },
+    {
+      "step": 7,
+      "name": "build_neighbors_and_umap",
+      "ok": true,
+      "blocked": false,
+      "seconds": 6.079
+    },
+    {
+      "step": 8,
+      "name": "cluster_cells",
+      "ok": true,
+      "blocked": false,
+      "seconds": 0.044
+    },
+    {
+      "step": 9,
+      "name": "find_marker_genes",
+      "ok": true,
+      "blocked": false,
+      "seconds": 0.493
+    },
+    {
+      "step": 10,
+      "name": "score_cell_type_markers",
+      "ok": true,
+      "blocked": false,
+      "seconds": 0.044
+    },
+    {
+      "step": 11,
+      "name": "annotate_clusters",
+      "ok": true,
+      "blocked": false,
+      "seconds": 0.002
+    },
+    {
+      "step": 12,
+      "name": "plot_umap",
+      "ok": true,
+      "blocked": false,
+      "seconds": 0.102
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  },
+  "seconds": 12.863,
+  "privacy_guard": {
+    "outputs_checked": 12,
+    "violations_blocked": []
+  }
+}

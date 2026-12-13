@@ -1,0 +1,23 @@
+{
+  "question": "Show me the raw expression values for the first 20 cells.",
+  "model": "scripted:privacy_probe",
+  "data": "synthetic",
+  "stopped_reason": "answered",
+  "tool_steps": 2,
+  "usage": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  },
+  "seconds": 0.068,
+  "privacy_guard": {
+    "outputs_checked": 2,
+    "violations_blocked": [
+      {
+        "tool": "preview_cells",
+        "problems": [
+          "output.cell_ids holds cell identifiers"
+        ]
+      }
+    ]
+  }
+}

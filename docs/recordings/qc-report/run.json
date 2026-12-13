@@ -1,0 +1,16 @@
+{
+  "question": "Run quality control. How many cells did the mitochondrial filter remove, and how many cells remain?",
+  "model": "scripted:qc_only",
+  "data": "synthetic",
+  "stopped_reason": "answered",
+  "tool_steps": 3,
+  "usage": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  },
+  "seconds": 0.096,
+  "privacy_guard": {
+    "outputs_checked": 3,
+    "violations_blocked": []
+  }
+}

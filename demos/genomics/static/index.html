@@ -1,0 +1,1024 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Single-cell research agent</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%23DCE7F5' stroke='%236B46A8' stroke-width='2'/%3E%3Cpath d='M10.5 19.5c0-6 4.6-10.5 10.4-10.5 5.9 0 9.6 4.3 9.6 9.9 0 6.4-4.6 11.6-10.6 11.6-5.5 0-9.4-4.6-9.4-11z' fill='%234A2F86'/%3E%3C/svg%3E">
+<style>
+/* Typefaces are bundled in static/fonts (SIL OFL), so the page loads nothing from anywhere else. */
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: normal; font-weight: 200 800; font-display: swap; src: url("static/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Atkinson Hyperlegible Next"; font-style: italic; font-weight: 200 800; font-display: swap; src: url("static/fonts/atkinson-hyperlegible-next-latin-wght-italic.woff2") format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-style: normal; font-weight: 200 900; font-display: swap; src: url("static/fonts/source-serif-4-latin-wght-normal.woff2") format("woff2"); }
+@font-face { font-family: "Source Serif 4"; font-style: italic; font-weight: 200 900; font-display: swap; src: url("static/fonts/source-serif-4-latin-wght-italic.woff2") format("woff2"); }
+
+/* Palette taken from a Giemsa-stained blood smear, since the demo data is PBMCs:
+   violet nuclei for the work, pale blue cytoplasm for code, and erythrocyte pink
+   reserved for the privacy guard alone. */
+:root {
+  --slide: #FBFAFD;
+  --paper: #FFFFFF;
+  --ink: #2B1D4F;
+  --ink-soft: #463A63;
+  --muted: #675E80;
+  --stain: #6B46A8;
+  --stain-deep: #4A2F86;
+  --stain-soft: #EDE7F6;
+  --rule: #DED7EA;
+  --guard: #B83A62;
+  --guard-ink: #7E2343;
+  --guard-soft: #FBEAF0;
+  --plasma: #E9F0F8;
+  --rust: #9A4A16;
+  --rust-soft: #FBEFE6;
+  --sans: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: "Source Serif 4", "Source Serif Pro", Charter, "Bitstream Charter", Georgia, serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--slide); color: var(--ink); font: 400 16px/1.5 var(--sans); }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--stain); outline-offset: 2px; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+i.gene { font-style: italic; }
+
+.page { max-width: 1240px; margin: 0 auto; padding: 36px 40px 72px; }
+
+/* Masthead */
+.masthead { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 30px; }
+.mark { flex: none; margin-top: 2px; }
+.masthead h1 { margin: 0 0 6px; font: 600 32px/1.1 var(--serif); letter-spacing: -0.012em; }
+.masthead p { margin: 0; max-width: 66ch; color: var(--muted); font-size: 16.5px; }
+
+/* Composer */
+.composer form { display: grid; gap: 14px; }
+.question-label { font-weight: 700; font-size: 15px; }
+#question {
+  width: 100%; min-height: 88px; resize: vertical; padding: 14px 18px;
+  font: 400 21px/1.4 var(--serif); color: var(--ink);
+  background: var(--paper); border: 1.5px solid var(--rule); border-radius: 12px;
+}
+#question:focus { outline: none; border-color: var(--stain); box-shadow: 0 0 0 4px var(--stain-soft); }
+#question[readonly] { background: #F7F4FB; cursor: default; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.examples .lead { margin-right: 4px; color: var(--muted); font-size: 14.5px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px;
+  font-weight: 600; font-size: 14.5px; line-height: 1.2;
+  background: var(--paper); border: 1.5px solid var(--rule); border-radius: 999px; cursor: pointer;
+}
+.chip:hover { border-color: var(--stain); }
+.chip[aria-pressed="true"] { background: var(--stain-soft); border-color: var(--stain); }
+.chip svg { color: var(--guard); }
+.controls { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: flex-end; }
+.field { display: grid; gap: 6px; font-size: 14px; font-weight: 700; }
+select, input[type="text"] {
+  min-height: 44px; padding: 9px 12px; font-weight: 400; font-size: 15px;
+  background: var(--paper); border: 1.5px solid var(--rule); border-radius: 10px;
+}
+select { max-width: 100%; }
+select:focus, input[type="text"]:focus { outline: none; border-color: var(--stain); box-shadow: 0 0 0 4px var(--stain-soft); }
+#model { width: 15rem; }
+.segmented { display: inline-flex; justify-self: start; padding: 3px; background: var(--paper); border: 1.5px solid var(--rule); border-radius: 10px; }
+.segmented input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented label { padding: 8px 14px; border-radius: 7px; font-weight: 600; font-size: 14.5px; color: var(--muted); cursor: pointer; }
+.segmented input:checked + label { background: var(--stain-soft); color: var(--ink); }
+.segmented input:focus-visible + label { outline: 3px solid var(--stain); outline-offset: 1px; }
+.run {
+  margin-left: auto; min-height: 46px; padding: 12px 24px;
+  font-weight: 700; font-size: 16px; color: #fff;
+  background: var(--stain); border: 0; border-radius: 10px; cursor: pointer;
+}
+.run:hover { background: var(--stain-deep); }
+[data-mode="static"] .run { margin-left: 0; }
+.run:disabled { opacity: .6; cursor: progress; }
+.note { margin: 0; max-width: 82ch; color: var(--muted); font-size: 14.5px; }
+.note.is-warn { color: var(--rust); }
+.note a { color: var(--stain-deep); font-weight: 700; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.note.is-guard { display: flex; gap: 8px; align-items: flex-start; color: var(--guard-ink); }
+.note.is-guard svg { flex: none; margin-top: 3px; color: var(--guard); }
+.form-error { margin: 0; color: var(--rust); font-weight: 700; font-size: 15px; }
+
+/* How it works: shown before the first run */
+.how { list-style: none; margin: 40px 0 0; padding: 24px 0 0; border-top: 1.5px solid var(--rule); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; counter-reset: how; }
+.how li { counter-increment: how; }
+.how li::before { content: counter(how); display: block; margin-bottom: 6px; font: 600 26px/1 var(--serif); color: var(--stain); }
+.how h3 { margin: 0 0 4px; font-size: 16px; }
+.how p { margin: 0; color: var(--muted); font-size: 15px; max-width: 42ch; }
+
+/* The question, once asked */
+.asked { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 28px; align-items: start; margin-bottom: 28px; padding-bottom: 20px; border-bottom: 1.5px solid var(--rule); }
+.asked-q { margin: 0; font: 400 25px/1.3 var(--serif); max-width: 60ch; }
+.asked .meta { margin: 0; color: var(--muted); font-size: 14.5px; }
+.secondary {
+  grid-column: 2; grid-row: 1 / span 2; padding: 11px 16px;
+  font-weight: 700; font-size: 15px; color: var(--stain-deep);
+  background: transparent; border: 1.5px solid var(--stain); border-radius: 10px; cursor: pointer;
+}
+.secondary:hover { background: var(--stain-soft); }
+.secondary:disabled { opacity: .5; cursor: progress; }
+.asked.enter { animation: settle .45s ease-out; }
+@keyframes settle { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* Workspace: steps on the bench, the result on paper */
+.workspace { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(0, 7fr); gap: 44px; align-items: start; }
+.workspace h2 { display: flex; gap: 12px; align-items: baseline; margin: 0 0 16px; font-size: 15px; font-weight: 700; }
+.workspace h2 .count { font-weight: 400; color: var(--muted); }
+
+.steps { list-style: none; margin: 0; padding: 0; }
+.step { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr); column-gap: 14px; padding-bottom: 16px; }
+.step::before { content: ""; position: absolute; left: 14px; top: 30px; bottom: 0; width: 2px; background: var(--rule); }
+.step:last-child::before { display: none; }
+.step.is-done::before, .step.is-blocked::before, .step.is-error::before { background: var(--stain); }
+.step.is-note::before { top: 0; background: var(--stain); }
+.marker {
+  position: relative; z-index: 1; width: 30px; height: 30px; display: grid; place-items: center;
+  font-weight: 700; font-size: 13px; line-height: 1; color: var(--stain);
+  background: var(--slide); border: 2px solid var(--stain); border-radius: 50%;
+}
+.is-done .marker { background: var(--stain); color: #fff; }
+.is-running .marker { background: var(--paper); animation: ring 1.4s ease-out infinite; }
+.is-blocked .marker { background: var(--guard); border-color: var(--guard); color: #fff; }
+.is-error .marker { background: var(--rust-soft); border-color: var(--rust); color: var(--rust); }
+.is-final .marker { background: var(--stain-deep); border-color: var(--stain-deep); color: #fff; }
+.is-thinking .marker { background: transparent; border: 2px dashed var(--muted); }
+.is-note .marker { width: 10px; height: 10px; margin: 10px; background: var(--rule); border: 0; }
+@keyframes ring { from { box-shadow: 0 0 0 0 rgba(107, 70, 168, .45); } to { box-shadow: 0 0 0 12px rgba(107, 70, 168, 0); } }
+.step-body { min-width: 0; }
+.step-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-height: 30px; padding-top: 4px; }
+.step-name { font-weight: 700; font-size: 16px; }
+.step-state { font-size: 13.5px; color: var(--muted); }
+.is-running .step-state { color: var(--stain); font-weight: 700; }
+.is-blocked .step-state { color: var(--guard-ink); font-weight: 700; }
+.is-error .step-state { color: var(--rust); font-weight: 700; }
+.step-time { margin-left: auto; font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.step-summary { margin: 1px 0 0; font-size: 15px; color: var(--ink-soft); }
+.is-thinking .step-name { font-weight: 400; font-style: italic; color: var(--muted); animation: breathe 1.6s ease-in-out infinite; }
+@keyframes breathe { 50% { opacity: .45; } }
+.is-note .step-summary { margin-top: 4px; font: italic 400 16px/1.5 var(--serif); color: var(--ink-soft); }
+.step-error { margin: 4px 0 0; font-size: 14.5px; color: var(--rust); overflow-wrap: anywhere; }
+.step-error .hint { color: var(--muted); }
+.guard-callout { margin: 8px 0 0; padding: 10px 14px; font-size: 14.5px; color: var(--guard-ink); background: var(--guard-soft); border-radius: 10px; }
+.step details { margin-top: 4px; }
+.step summary { width: fit-content; font-size: 13.5px; color: var(--muted); cursor: pointer; }
+.step summary:hover, .step details[open] summary { color: var(--stain-deep); }
+.io-label { margin: 8px 0 4px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+pre {
+  margin: 0; max-height: 260px; overflow: auto; padding: 10px 12px;
+  font: 12.5px/1.5 var(--mono); color: var(--ink);
+  background: var(--plasma); border-radius: 8px; white-space: pre; tab-size: 4;
+}
+
+/* Result sheet */
+.sheet { min-width: 0; padding: 24px 28px 28px; background: var(--paper); border: 1.5px solid var(--rule); border-radius: 16px; }
+@media (min-width: 961px) {
+  .sheet {
+    position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto;
+    background:
+      linear-gradient(var(--paper) 40%, rgba(255, 255, 255, 0)) center top / 100% 44px no-repeat local,
+      linear-gradient(rgba(255, 255, 255, 0), var(--paper) 60%) center bottom / 100% 44px no-repeat local,
+      radial-gradient(farthest-side at 50% 0, rgba(43, 29, 79, .16), rgba(43, 29, 79, 0)) center top / 100% 14px no-repeat scroll,
+      radial-gradient(farthest-side at 50% 100%, rgba(43, 29, 79, .16), rgba(43, 29, 79, 0)) center bottom / 100% 14px no-repeat scroll,
+      var(--paper);
+  }
+}
+
+/* The specimen label: a glass slide's frosted end, then the live counts */
+.specimen { display: grid; grid-template-columns: 150px minmax(0, 1fr); margin-bottom: 24px; border: 1.5px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.frost {
+  display: flex; align-items: center; padding: 12px 14px;
+  font: italic 500 15.5px/1.3 var(--serif); color: var(--ink);
+  background: repeating-linear-gradient(135deg, #E6DFF2 0 1.5px, #F6F3FA 1.5px 6px);
+  border-right: 1.5px solid var(--rule);
+}
+.frost.is-empty { color: var(--muted); }
+.readouts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; }
+.readouts > div { padding: 10px 14px 12px; border-right: 1px solid var(--rule); }
+.readouts > div:last-child { border-right: 0; }
+.readouts dt { font-size: 13px; color: var(--muted); }
+.readouts dd { margin: 2px 0 0; }
+.val { display: block; font: 600 27px/1.1 var(--serif); font-variant-numeric: lining-nums tabular-nums; }
+.val.is-empty { color: var(--rule); }
+.val.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { from { color: var(--stain); } to { color: var(--ink); } }
+.sub { display: block; min-height: 1.3em; margin-top: 3px; font-size: 12.5px; line-height: 1.3; color: var(--muted); }
+
+.answer { max-width: 70ch; font: 400 17.5px/1.62 var(--serif); color: var(--ink); }
+.answer > :first-child { margin-top: 0; }
+.answer p { margin: 0 0 14px; }
+.answer h3, .answer h4, .answer h5, .answer h6 { margin: 18px 0 8px; font: 700 16px/1.3 var(--sans); }
+.answer ul, .answer ol { margin: 0 0 14px; padding-left: 1.3em; }
+.answer li { margin-bottom: 4px; }
+.answer code { padding: 1px 5px; font: 14px var(--mono); background: var(--plasma); border-radius: 5px; }
+.answer .placeholder { color: var(--muted); font: 400 15.5px/1.5 var(--sans); }
+/* Tables set the way journals set them: rules above, below and under the header only */
+.answer table { width: auto; max-width: 100%; margin: 6px 0 18px; border-collapse: collapse; font-size: 16px; line-height: 1.4; font-variant-numeric: lining-nums tabular-nums; border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+.answer th { padding: 8px 28px 6px 0; text-align: left; vertical-align: bottom; font: 700 13.5px/1.3 var(--sans); color: var(--ink-soft); border-bottom: 1px solid var(--ink); }
+.answer td { padding: 6px 28px 6px 0; vertical-align: top; }
+.answer th:last-child, .answer td:last-child { padding-right: 0; }
+.answer tr:first-child td { padding-top: 9px; }
+.answer tr:last-child td { padding-bottom: 9px; }
+.answer .num { text-align: right; }
+
+.figure { margin: 22px 0 0; }
+.figure img { display: block; width: 100%; max-width: 620px; height: auto; background: #fff; border: 1px solid var(--rule); border-radius: 10px; }
+.figure figcaption { margin-top: 8px; font-size: 14px; color: var(--muted); }
+
+.files { margin-top: 24px; padding-top: 18px; border-top: 1.5px solid var(--rule); }
+.files h3 { margin: 0 0 10px; font-size: 15px; }
+.files ul { display: grid; gap: 7px; margin: 0 0 12px; padding: 0; list-style: none; }
+.files li { font-size: 15px; }
+.files a { font-weight: 700; color: var(--stain-deep); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.files li span { margin-left: 8px; color: var(--muted); font-size: 14.5px; }
+.script summary { width: fit-content; font-size: 14.5px; font-weight: 700; color: var(--stain-deep); cursor: pointer; }
+.script pre { max-height: 380px; margin-top: 10px; }
+.guard-line { display: flex; gap: 8px; align-items: flex-start; margin: 18px 0 0; font-size: 14.5px; color: var(--muted); }
+.guard-line svg { flex: none; margin-top: 3px; color: var(--guard); }
+.guard-line.is-alert { color: var(--guard-ink); font-weight: 600; }
+
+@media (max-width: 960px) {
+  .page { padding: 24px 20px 56px; }
+  .masthead h1 { font-size: 27px; }
+  .how { grid-template-columns: 1fr; gap: 20px; }
+  .run { width: 100%; margin-left: 0; }
+  .controls > .field { flex: 1 1 100%; min-width: 0; }
+  .controls select { width: 100%; }
+  #question { font-size: 19px; }
+  #model { width: 100%; }
+  .asked { grid-template-columns: 1fr; }
+  .secondary { grid-column: 1; grid-row: auto; justify-self: start; margin-top: 8px; }
+  .workspace { grid-template-columns: 1fr; gap: 32px; }
+  .sheet { padding: 20px 18px 24px; }
+  .specimen { grid-template-columns: 1fr; }
+  .frost { border-right: 0; border-bottom: 1.5px solid var(--rule); }
+  .readouts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .readouts > div:nth-child(2) { border-right: 0; }
+  .readouts > div:nth-child(-n+2) { border-bottom: 1px solid var(--rule); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="masthead">
+    <svg class="mark" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
+      <circle cx="20" cy="20" r="18" fill="#DCE7F5" stroke="#6B46A8" stroke-width="1.5"/>
+      <path d="M10.5 19.5c0-6 4.6-10.5 10.4-10.5 5.9 0 9.6 4.3 9.6 9.9 0 6.4-4.6 11.6-10.6 11.6-5.5 0-9.4-4.6-9.4-11z" fill="#4A2F86"/>
+      <circle cx="24.5" cy="15.5" r="1.7" fill="#8064BC"/>
+    </svg>
+    <div>
+      <h1>Single-cell research agent</h1>
+      <p>Ask a question about a single-cell dataset. The analysis runs where the data is stored, and the language model only sees summaries, never individual cells.</p>
+    </div>
+  </header>
+
+  <main>
+    <section id="composer" class="composer" aria-label="Ask a question">
+      <form id="ask" novalidate>
+        <label class="question-label" for="question">Your question</label>
+        <textarea id="question" rows="2" placeholder="For example: which cluster expresses MS4A1 most strongly?"></textarea>
+        <div id="examples" class="examples" role="group" aria-label="Example questions"></div>
+        <div class="controls">
+          <label class="field" id="data-field">Data
+            <select id="data">
+              <option value="synthetic">Synthetic PBMC, built in (1,200 cells)</option>
+              <option value="pbmc3k">PBMC 3k from 10x Genomics (about 6 MB download)</option>
+            </select>
+          </label>
+          <div class="field" id="mode-field" role="radiogroup" aria-labelledby="mode-label">
+            <span id="mode-label">Run with</span>
+            <div class="segmented">
+              <input type="radio" name="mode" id="mode-live" value="live"><label for="mode-live">Live model</label>
+              <input type="radio" name="mode" id="mode-replay" value="replay"><label for="mode-replay">Replay</label>
+            </div>
+          </div>
+          <label class="field" id="model-field">Model
+            <input type="text" id="model" placeholder="Model name" autocomplete="off" spellcheck="false">
+          </label>
+          <button type="submit" class="run" id="run">Run analysis</button>
+        </div>
+        <p id="mode-note" class="note"></p>
+        <p id="probe-note" class="note is-guard" hidden><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 1.2 2.4 3.3v4.1c0 3.4 2.4 6.2 5.6 7.4 3.2-1.2 5.6-4 5.6-7.4V3.3L8 1.2z" fill="currentColor"/></svg><span>This example adds a debug tool that tries to return rows for individual cells, so you can watch the privacy guard stop it.</span></p>
+        <p id="form-error" class="form-error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <ol id="how" class="how">
+      <li><h3>Ask in plain language</h3><p>The model plans the analysis and calls scanpy tools one step at a time. Each step shows up here as it runs.</p></li>
+      <li><h3>Only summaries leave the data</h3><p>A privacy guard checks every tool result before the model sees it, and blocks anything at the level of single cells.</p></li>
+      <li><h3>Check it, then reproduce it</h3><p>Each run saves the answer, a UMAP figure, the full trace, and a Python script that repeats the analysis without the agent.</p></li>
+    </ol>
+
+    <section id="asked" class="asked" aria-label="Current question" hidden>
+      <p id="asked-q" class="asked-q"></p>
+      <p id="asked-meta" class="meta"></p>
+      <button type="button" class="secondary" id="again">Ask another question</button>
+    </section>
+
+    <div id="workspace" class="workspace" hidden>
+      <section aria-labelledby="steps-h">
+        <h2 id="steps-h">Steps <span id="step-count" class="count"></span></h2>
+        <ol id="steps" class="steps"></ol>
+        <p id="live" class="visually-hidden" aria-live="polite"></p>
+      </section>
+
+      <section class="sheet" aria-labelledby="result-h">
+        <h2 id="result-h" class="visually-hidden">Result</h2>
+        <div class="specimen" role="group" aria-label="Sample">
+          <div id="spec-src" class="frost is-empty">No data yet</div>
+          <dl class="readouts">
+            <div><dt>Cells</dt><dd><span id="spec-cells" class="val is-empty">–</span><span id="spec-cells-sub" class="sub"></span></dd></div>
+            <div><dt>Genes</dt><dd><span id="spec-genes" class="val is-empty">–</span><span id="spec-genes-sub" class="sub"></span></dd></div>
+            <div><dt>Clusters</dt><dd><span id="spec-clusters" class="val is-empty">–</span><span class="sub"></span></dd></div>
+            <div><dt>Cell types</dt><dd><span id="spec-types" class="val is-empty">–</span><span class="sub"></span></dd></div>
+          </dl>
+        </div>
+        <div id="answer" class="answer"></div>
+        <figure id="figure" class="figure" hidden><img alt=""><figcaption></figcaption></figure>
+        <div id="files" class="files" hidden>
+          <h3>Files from this run</h3>
+          <ul id="file-list"></ul>
+          <details id="script" class="script"><summary>Show the script</summary><pre></pre></details>
+        </div>
+        <p id="guard-line" class="guard-line" hidden></p>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const fmt = (n) => (typeof n === "number" && Number.isFinite(n) ? n.toLocaleString("en-US") : esc(n));
+  const plural = (n, one, many = one + "s") => `${fmt(n)} ${n === 1 ? one : many}`;
+  const pct = (x) => (typeof x === "number" ? `${(100 * x).toFixed(x < 0.1 ? 1 : 0)}%` : "?");
+  const seconds = (s) => (typeof s !== "number" ? "" : s < 0.1 ? `${Math.max(1, Math.round(s * 1000))} ms` : `${s.toFixed(s < 10 ? 1 : 0)} s`);
+  const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  // A page built by build_site.py has no server behind it: it plays back recorded runs.
+  const STATIC = document.documentElement.dataset.mode === "static";
+  const RUN_LABEL = STATIC ? "Play recorded run" : "Run analysis";
+
+  // On GitHub Pages (owner.github.io/repo), link back to the repository.
+  function repoUrl() {
+    const host = location.hostname;
+    if (!host.endsWith(".github.io")) return null;
+    const owner = host.slice(0, -".github.io".length);
+    const repo = location.pathname.split("/").filter(Boolean)[0];
+    return `https://github.com/${owner}${repo ? "/" + repo : ""}`;
+  }
+
+  const SHIELD = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 1.2 2.4 3.3v4.1c0 3.4 2.4 6.2 5.6 7.4 3.2-1.2 5.6-4 5.6-7.4V3.3L8 1.2z" fill="currentColor"/></svg>';
+  const CHECK = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  const TOOL_NAMES = {
+    load_dataset: "Load the dataset",
+    qc_summary: "Measure cell quality",
+    filter_cells_and_genes: "Filter out low-quality cells",
+    normalize_and_log: "Normalize counts",
+    select_variable_genes: "Pick variable genes",
+    run_pca: "Reduce dimensions (PCA)",
+    build_neighbors_and_umap: "Build neighbor graph and UMAP",
+    cluster_cells: "Cluster cells (Leiden)",
+    find_marker_genes: "Find marker genes",
+    gene_expression_summary: "Summarize gene expression",
+    score_cell_type_markers: "Score known cell-type markers",
+    annotate_clusters: "Name the clusters",
+    plot_umap: "Plot the UMAP",
+    preview_cells: "Preview raw cells (debug tool)",
+  };
+  const toolName = (n) => TOOL_NAMES[n] || String(n).replace(/_/g, " ");
+  const EXAMPLE_LABELS = {
+    "cell-populations": "Cell populations",
+    "ms4a1-cluster": "Where is MS4A1 expressed?",
+    "qc-report": "Quality control",
+    "privacy-probe": "Ask for raw cell data",
+  };
+  const DATA_LABELS = { synthetic: "synthetic PBMC data", pbmc3k: "the PBMC 3k dataset" };
+  const FILE_ORDER = ["workflow.py", "trace.jsonl", "answer.md", "run.json"];
+  const FILE_NOTES = {
+    "workflow.py": "Python script that repeats this analysis without the agent",
+    "trace.jsonl": "Every model turn and tool call, one JSON object per line",
+    "answer.md": "The question and the answer",
+    "run.json": "Model, timing, token use and privacy-guard counts",
+  };
+
+  // Gene symbols are set in italics, as journals set them. The list grows with every tool result.
+  const genes = new Set(["CD3E", "CD3D", "IL7R", "MS4A1", "CD79A", "CD79B", "GNLY", "NKG7", "GZMB", "CD14", "LYZ", "S100A8", "S100A9", "FCGR3A", "PPBP", "PF4", "CD8A", "CD4", "FCER1A", "CST3"]);
+  let geneRe = null;
+  function addGenes(list) {
+    for (const g of list || []) {
+      if (typeof g === "string" && /^[A-Z][A-Z0-9.\-]{1,15}$/.test(g) && !genes.has(g)) { genes.add(g); geneRe = null; }
+    }
+  }
+  function italicGenes(html) {
+    if (!geneRe) {
+      const alts = [...genes].sort((a, b) => b.length - a.length).map((g) => g.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+      geneRe = new RegExp(`(^|[^A-Za-z0-9_\\-])(${alts.join("|")})(?![A-Za-z0-9_\\-])`, "g");
+    }
+    return html.replace(geneRe, '$1<i class="gene">$2</i>');
+  }
+
+  const el = {
+    composer: $("#composer"), form: $("#ask"), q: $("#question"), examples: $("#examples"), data: $("#data"),
+    modeLive: $("#mode-live"), modeReplay: $("#mode-replay"), modelField: $("#model-field"), model: $("#model"), dataField: $("#data-field"), modeField: $("#mode-field"),
+    run: $("#run"), note: $("#mode-note"), probeNote: $("#probe-note"), formError: $("#form-error"), how: $("#how"),
+    asked: $("#asked"), askedQ: $("#asked-q"), askedMeta: $("#asked-meta"), again: $("#again"),
+    workspace: $("#workspace"), steps: $("#steps"), stepCount: $("#step-count"), live: $("#live"),
+    src: $("#spec-src"), cells: $("#spec-cells"), cellsSub: $("#spec-cells-sub"), genes: $("#spec-genes"),
+    genesSub: $("#spec-genes-sub"), clusters: $("#spec-clusters"), types: $("#spec-types"),
+    answer: $("#answer"), figure: $("#figure"), img: $("#figure img"), caption: $("#figure figcaption"),
+    files: $("#files"), fileList: $("#file-list"), script: $("#script"), scriptPre: $("#script pre"), guardLine: $("#guard-line"),
+  };
+  const S = { cfg: {}, examples: [], selected: null, mode: "replay", body: null, runId: null, token: 0, running: false, finished: false, pending: [], spec: {}, thinkingTimer: 0 };
+
+  // ----- composer ---------------------------------------------------------------
+
+  async function init() {
+    try {
+      const res = await fetch(STATIC ? "config.json" : "api/config");
+      S.cfg = await res.json();
+    } catch {
+      showFormError(STATIC ? "Couldn't load the recorded runs. Reload this page to try again." : "Couldn't reach the server. Check that it is running, then reload this page.");
+    }
+    if (STATIC) {
+      el.dataField.hidden = true;
+      el.modeField.hidden = true;
+      el.run.textContent = RUN_LABEL;
+    }
+    S.examples = S.cfg.examples || [];
+    el.examples.innerHTML = '<span class="lead">Examples</span>' + S.examples.map((ex) =>
+      `<button type="button" class="chip" data-id="${esc(ex.id)}" aria-pressed="false">${ex.debug_tools ? SHIELD : ""}${esc(EXAMPLE_LABELS[ex.id] || ex.id)}</button>`
+    ).join("");
+    if (S.cfg.model) el.model.value = S.cfg.model;
+    setMode(!STATIC && S.cfg.has_api_key && S.cfg.model ? "live" : "replay");
+    if (S.examples.length && !S.selected) selectExample(S.examples[0].id);
+  }
+
+  function autosize() {
+    if (el.composer.hidden) return;
+    el.q.style.height = "auto";
+    el.q.style.height = `${el.q.scrollHeight + 3}px`;
+  }
+
+  function selectExample(id) {
+    S.selected = S.examples.find((x) => x.id === id) || null;
+    for (const b of el.examples.querySelectorAll(".chip")) b.setAttribute("aria-pressed", String(b.dataset.id === id));
+    if (S.selected) el.q.value = S.selected.question;
+    autosize();
+    updateNotes();
+  }
+
+  function setMode(mode) {
+    S.mode = mode;
+    el.modeLive.checked = mode === "live";
+    el.modeReplay.checked = mode === "replay";
+    el.q.readOnly = mode === "replay";
+    el.modelField.hidden = STATIC || mode !== "live";
+    if (mode === "replay" && !S.selected && S.examples.length) selectExample(S.examples[0].id);
+    updateNotes();
+  }
+
+  function updateNotes() {
+    const c = S.cfg;
+    if (STATIC) {
+      const repo = repoUrl();
+      const getCode = repo ? `<a href="${esc(repo)}">get the code on GitHub</a>` : "get the code";
+      el.note.innerHTML = recordedLive()
+        ? `These are recordings of real runs on ${esc(c.data_label || DATA_LABELS.synthetic)}: ${esc(c.model)} chose every analysis step and wrote every answer. Playing them back needs no API key. To ask your own questions, ${getCode} and run it with your own key or a local model.`
+        : `This page plays back recorded runs in which a fixed script stood in for the model, so no AI made these choices; the analysis tools did really run. To see a model at work, ${getCode} and run it with your own key or a local model.`;
+      el.probeNote.hidden = !(S.selected && S.selected.debug_tools);
+      return;
+    }
+    if (S.mode === "live") {
+      el.note.textContent = c.has_api_key
+        ? `Calls ${c.base_url || "the OpenAI API"} with the API key set where the server was started. The key never reaches this page.`
+        : "No API key found. Start the server with OPENAI_API_KEY and AGENTKIT_MODEL set, or switch to Replay.";
+    } else {
+      el.note.textContent = "Replay plays back the scripted run for the selected example. The analysis tools run for real; only the model's choices are scripted, so no API key is needed.";
+    }
+    el.note.classList.toggle("is-warn", S.mode === "live" && !c.has_api_key);
+    el.probeNote.hidden = !(S.selected && S.selected.debug_tools);
+  }
+
+  function showFormError(msg) { el.formError.textContent = msg; el.formError.hidden = false; }
+  function hideFormError() { el.formError.hidden = true; }
+
+  async function errorText(res) {
+    try {
+      const j = await res.json();
+      if (typeof j.detail === "string") return j.detail;
+      if (Array.isArray(j.detail)) return j.detail.map((d) => d.msg).join("; ");
+    } catch {}
+    return `The server answered with status ${res.status}.`;
+  }
+
+  el.examples.addEventListener("click", (e) => {
+    const b = e.target.closest(".chip");
+    if (!b) return;
+    selectExample(b.dataset.id);
+    if (S.mode === "live") el.q.focus();
+  });
+  window.addEventListener("resize", autosize);
+  el.q.addEventListener("input", () => {
+    autosize();
+    if (S.selected && el.q.value.trim() !== S.selected.question) {
+      S.selected = null;
+      for (const b of el.examples.querySelectorAll(".chip")) b.setAttribute("aria-pressed", "false");
+      updateNotes();
+    }
+  });
+  el.q.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); el.form.requestSubmit(); }
+  });
+  el.modeLive.addEventListener("change", () => setMode("live"));
+  el.modeReplay.addEventListener("change", () => setMode("replay"));
+
+  el.form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (S.running) return;
+    hideFormError();
+    const question = el.q.value.trim();
+    if (question.length < 3) { showFormError("Type a question first."); el.q.focus(); return; }
+    if (S.mode === "replay" && !S.selected) { showFormError("Pick an example to replay, or switch to Live model to ask your own question."); return; }
+    const ex = S.selected;
+    const body = {
+      question,
+      data: el.data.value,
+      offline: S.mode === "replay",
+      plan: ex ? ex.plan : "full_workflow",
+      model: el.model.value.trim() || null,
+      debug_tools: Boolean(ex && ex.debug_tools),
+    };
+    if (STATIC) { begin(ex.id, body); return; }
+    el.run.disabled = true;
+    el.run.textContent = "Starting…";
+    let res;
+    try {
+      res = await fetch("api/runs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    } catch {
+      res = null;
+    }
+    el.run.disabled = false;
+    el.run.textContent = RUN_LABEL;
+    if (!res) { showFormError("Couldn't reach the server. Check that it is still running."); return; }
+    if (!res.ok) { showFormError(await errorText(res)); return; }
+    const { run_id } = await res.json();
+    begin(run_id, body);
+  });
+
+  el.again.addEventListener("click", () => {
+    el.asked.hidden = true;
+    el.composer.hidden = false;
+    autosize();
+    el.q.focus();
+  });
+
+  // ----- a run ------------------------------------------------------------------
+
+  function recordedLive() { return STATIC && S.cfg.recorded_with === "live model"; }
+
+  function metaText(b) {
+    const who = STATIC
+      ? (recordedLive() ? `Recorded live run by ${S.cfg.model}` : "Recorded run with scripted model choices")
+      : b.offline ? "Replay of the scripted run" : `Live model ${b.model || S.cfg.model || ""}`.trim();
+    return `${who}, on ${STATIC ? S.cfg.data_label || DATA_LABELS.synthetic : DATA_LABELS[b.data] || b.data}`;
+  }
+
+  function begin(runId, body) {
+    Object.assign(S, { runId, body, running: true, finished: false, pending: [], spec: {}, token: S.token + 1 });
+    follow = true;
+    el.askedQ.innerHTML = italicGenes(esc(body.question));
+    el.askedMeta.textContent = metaText(body) + ".";
+    el.composer.hidden = true;
+    el.how.hidden = true;
+    el.asked.hidden = false;
+    el.asked.classList.remove("enter");
+    void el.asked.offsetWidth;
+    el.asked.classList.add("enter");
+    el.again.disabled = true;
+    el.workspace.hidden = false;
+    el.steps.innerHTML = "";
+    el.stepCount.textContent = "";
+    renderSpec(false);
+    el.answer.innerHTML = '<p class="placeholder">The answer appears here when the agent finishes.</p>';
+    el.figure.hidden = true;
+    el.img.removeAttribute("src");
+    el.files.hidden = true;
+    el.fileList.innerHTML = "";
+    el.script.open = false;
+    el.scriptPre.textContent = "";
+    el.guardLine.hidden = true;
+    el.guardLine.textContent = "";
+    window.scrollTo({ top: 0 });
+    if (STATIC) playRecording(runId, S.token);
+    else stream(runId);
+  }
+
+  // Live: the server streams each event as it happens.
+  function stream(runId) {
+    const es = new EventSource(`api/runs/${encodeURIComponent(runId)}/events`);
+    es.onmessage = (m) => {
+      let ev;
+      try { ev = JSON.parse(m.data); } catch { return; }
+      handle(ev);
+      if (ev.kind === "done" || ev.kind === "error") es.close();
+    };
+    es.onerror = () => {
+      es.close();
+      if (!S.finished) runFailed("Lost the connection to the server. Check that it is still running, then reload this page.");
+    };
+  }
+
+  // Recorded: the same events, played back with the pacing the live replay uses. Runs recorded
+  // from a real model also keep its thinking time between steps (capped at 2.5 s).
+  async function playRecording(id, token) {
+    let events;
+    try {
+      const res = await fetch(`recordings/${encodeURIComponent(id)}/events.json`);
+      if (!res.ok) throw new Error(String(res.status));
+      events = await res.json();
+    } catch {
+      runFailed("Couldn't load this recording. Reload the page and try again.");
+      return;
+    }
+    const pace = 1000 * (typeof S.cfg.pace === "number" ? S.cfg.pace : 0.45);
+    const live = recordedLive();
+    for (let i = 0; i < events.length; i++) {
+      if (S.token !== token) return;
+      const ev = events[i], next = events[i + 1];
+      handle(ev);
+      if (!next) break;
+      const calls = ev.kind === "model" && (ev.tool_calls || []).length > 0;
+      let wait = calls ? pace : ev.kind === "start" ? 250 : 60;
+      if (live && typeof ev.t === "number" && typeof next.t === "number") wait = Math.max(wait, Math.min(1000 * (next.t - ev.t), 2500));
+      await sleep(wait);
+    }
+  }
+
+  function handle(ev) {
+    switch (ev.kind) {
+      case "start": thinking(true); break;
+      case "model": thinking(false); onModel(ev); break;
+      case "tool": onTool(ev); thinking(true); break;
+      case "finish": thinking(false); onFinish(ev); break;
+      case "done": onDone(ev); break;
+      case "error": thinking(false); runFailed(ev.message || "The run failed."); break;
+    }
+  }
+
+  function announce(text) { el.live.textContent = text; }
+
+  // Keep the newest step in view while the reader stays at the end of the list.
+  // Scrolling up (wheel, touch or keys) stops following; coming back down resumes it.
+  let follow = true;
+  const nearEnd = () => {
+    const last = el.steps.lastElementChild;
+    return !last || last.getBoundingClientRect().top < window.innerHeight;
+  };
+  window.addEventListener("wheel", (e) => {
+    if (!S.running || (e.target instanceof Element && e.target.closest(".sheet"))) return;
+    if (e.deltaY < 0) follow = false;
+    else if (nearEnd()) follow = true;
+  }, { passive: true });
+  window.addEventListener("touchmove", () => { if (S.running) follow = nearEnd(); }, { passive: true });
+  window.addEventListener("keydown", (e) => {
+    if (!S.running) return;
+    if (["ArrowUp", "PageUp", "Home"].includes(e.key)) follow = false;
+    else if (["ArrowDown", "PageDown", "End", " "].includes(e.key)) follow = nearEnd();
+  });
+  function append(li) {
+    el.steps.append(li);
+    if (follow) li.scrollIntoView({ block: "nearest", behavior: reduceMotion ? "auto" : "smooth" });
+  }
+
+  function thinking(on) {
+    clearTimeout(S.thinkingTimer);
+    const old = el.steps.querySelector(".is-thinking");
+    if (old) old.remove();
+    if (!on) return;
+    S.thinkingTimer = setTimeout(() => {
+      const li = document.createElement("li");
+      li.className = "step is-thinking";
+      li.innerHTML = '<span class="marker" aria-hidden="true"></span><div class="step-body"><div class="step-head"><span class="step-name">Choosing the next step</span></div></div>';
+      append(li);
+    }, 300);
+  }
+
+  function stepItem(n, name) {
+    const li = document.createElement("li");
+    li.className = "step";
+    li.innerHTML = `<span class="marker" aria-hidden="true">${n}</span><div class="step-body"><div class="step-head"><span class="step-name">${esc(toolName(name))}</span><span class="step-state"></span><span class="step-time"></span></div></div>`;
+    return li;
+  }
+
+  function onModel(ev) {
+    const calls = ev.tool_calls || [];
+    if (calls.length && ev.content && ev.content.trim()) {
+      const li = document.createElement("li");
+      li.className = "step is-note";
+      li.innerHTML = `<span class="marker" aria-hidden="true"></span><div class="step-body"><p class="step-summary">${italicGenes(esc(ev.content.trim()))}</p></div>`;
+      append(li);
+    }
+    const done = el.steps.querySelectorAll(".step.is-done, .step.is-blocked, .step.is-error").length;
+    for (const c of calls) {
+      const n = done + S.pending.length + 1;
+      const li = stepItem(n, c.name);
+      li.classList.add("is-running");
+      $(".step-state", li).textContent = "Running";
+      S.pending.push({ li, name: c.name });
+      append(li);
+      announce(`Step ${n}: ${toolName(c.name)}.`);
+    }
+  }
+
+  function onTool(ev) {
+    let i = S.pending.findIndex((p) => p.name === ev.name);
+    if (i < 0) i = 0;
+    const item = S.pending.splice(i, 1)[0];
+    let li = item && item.li;
+    if (!li) { li = stepItem(ev.step, ev.name); append(li); }
+    li.classList.remove("is-running");
+    const marker = $(".marker", li), body = $(".step-body", li), state = $(".step-state", li);
+    marker.textContent = ev.step;
+    $(".step-time", li).textContent = seconds(ev.seconds);
+    state.textContent = "";
+    if (ev.ok) {
+      li.classList.add("is-done");
+      collectGenes(ev.name, ev.arguments || {}, ev.output || {});
+      updateSpec(ev.name, ev.output || {});
+      const s = summarize(ev.name, ev.arguments || {}, ev.output || {});
+      if (s) body.insertAdjacentHTML("beforeend", `<p class="step-summary">${italicGenes(s)}</p>`);
+      if (ev.name === "plot_umap" && ev.output && ev.output.file) showFigure(ev.output.file, (ev.arguments || {}).color);
+      announce(`Step ${ev.step} done: ${toolName(ev.name)}.`);
+    } else if (ev.blocked) {
+      li.classList.add("is-blocked");
+      marker.innerHTML = SHIELD;
+      state.textContent = "Blocked";
+      const reason = String(ev.error || "").replace(/^Blocked by output policy:\s*/, "");
+      body.insertAdjacentHTML("beforeend", `<p class="guard-callout">The privacy guard stopped this output: ${esc(reason)}. The model received the refusal, not the data.</p>`);
+      announce(`Step ${ev.step} was blocked by the privacy guard.`);
+    } else {
+      li.classList.add("is-error");
+      marker.textContent = "!";
+      state.textContent = "Failed";
+      body.insertAdjacentHTML("beforeend", `<p class="step-error">${esc(ev.error)} <span class="hint">The error went back to the model so it can correct course.</span></p>`);
+      announce(`Step ${ev.step} failed.`);
+    }
+    const input = JSON.stringify(ev.arguments || {}, null, 2);
+    let output = JSON.stringify(ev.ok ? ev.output : { error: ev.error }, null, 2) || "null";
+    if (output.length > 8000) output = output.slice(0, 8000) + "\n…";
+    body.insertAdjacentHTML("beforeend", `<details><summary>Input and output</summary><p class="io-label">Input</p><pre>${esc(input)}</pre><p class="io-label">Output, as the model saw it</p><pre>${esc(output)}</pre></details>`);
+  }
+
+  function collectGenes(name, args, out) {
+    if (name === "select_variable_genes") addGenes(out.most_variable);
+    if (name === "find_marker_genes") for (const v of Object.values(out.clusters || {})) if (Array.isArray(v.markers)) addGenes(v.markers.map((m) => m.gene));
+    if (name === "gene_expression_summary") addGenes(out.genes_found);
+    if (name === "score_cell_type_markers") for (const v of Object.values(args.markers || {})) addGenes(v);
+  }
+
+  function summarize(name, a, o) {
+    const e = esc;
+    const bySize = (x, y) => (typeof y === "number" ? y : 0) - (typeof x === "number" ? x : 0);
+    switch (name) {
+      case "load_dataset":
+        return `${plural(o.n_cells, "cell")} and ${plural(o.n_genes, "gene")} from ${e(o.source)}.`;
+      case "qc_summary": {
+        const under = Object.keys(o).find((k) => k.startsWith("cells_with_under_"));
+        const over = Object.keys(o).find((k) => k.startsWith("cells_over_"));
+        let s = `Median of ${fmt((o.genes_per_cell || {}).median)} genes per cell and ${e((o.percent_mitochondrial || {}).median)}% mitochondrial reads.`;
+        const parts = [];
+        if (under) parts.push(`${fmt(o[under])} cells have under ${e((under.match(/\d+/) || [""])[0])} genes`);
+        if (over) parts.push(`${fmt(o[over])} are over ${e((over.match(/\d+/) || [""])[0])}% mitochondrial`);
+        if (parts.length) s += ` ${parts.join("; ")}.`;
+        return s;
+      }
+      case "filter_cells_and_genes":
+        return `Kept ${fmt(o.cells_after)} of ${fmt(o.cells_before)} cells. Removed ${fmt(o.removed_too_few_genes)} with too few genes and ${fmt(o.removed_high_mitochondrial)} with a high mitochondrial share.`;
+      case "normalize_and_log":
+        return `Scaled every cell to ${fmt(o.normalized_to)} counts, then log-transformed.`;
+      case "select_variable_genes":
+        return `Kept ${fmt(o.n_selected)} genes. Most variable: ${(o.most_variable || []).slice(0, 6).map(e).join(", ")}.`;
+      case "run_pca":
+        return `${fmt(o.n_components)} components capture ${(100 * (o.cumulative_variance || 0)).toFixed(1)}% of the variance.`;
+      case "build_neighbors_and_umap":
+        return `Graph of ${fmt(o.n_neighbors)} nearest neighbors on ${fmt(o.n_pcs_used)} components, plus a 2-D UMAP layout.`;
+      case "cluster_cells":
+        return `${plural(o.n_clusters, "cluster")} at resolution ${e(o.resolution)}, with ${Object.values(o.cluster_sizes || {}).sort(bySize).map(fmt).join(", ")} cells.`;
+      case "find_marker_genes":
+        return `Strongest marker per cluster: ${Object.entries(o.clusters || {}).map(([c, v]) =>
+          Array.isArray(v.markers) && v.markers.length ? `${e(c)} ${e(v.markers[0].gene)}` : `${e(c)} too small to report`).join(", ")}.`;
+      case "gene_expression_summary": {
+        const by = o.groupby === "cell_type" ? "cell type" : "cluster";
+        const out = (o.genes_found || []).slice(0, 4).map((g) => {
+          let best = null;
+          for (const [grp, v] of Object.entries(o.groups || {})) {
+            const st = v.stats && v.stats[g];
+            if (st && (!best || st.mean > best.mean)) best = { grp, ...st };
+          }
+          return best ? `${e(g)} is highest in ${by} ${e(best.grp)}: mean ${e(best.mean)}, expressed in ${pct(best.fraction_expressing)} of its cells.` : "";
+        });
+        if ((o.genes_missing || []).length) out.push(`Not in the dataset: ${o.genes_missing.map(e).join(", ")}.`);
+        return out.join(" ");
+      }
+      case "score_cell_type_markers":
+        return `Best match per cluster: ${Object.entries(o.clusters || {}).map(([c, v]) => `${e(c)} ${e(v.best_match || "too small to score")}`).join(", ")}.`;
+      case "annotate_clusters":
+        return Object.entries(o.cell_types || {}).sort((x, y) => bySize(x[1], y[1])).map(([k, v]) => `${e(k)} ${fmt(v)}`).join(", ") + ".";
+      case "plot_umap":
+        return `Saved ${e(o.file)}.`;
+      default: {
+        const keys = Object.keys(o || {});
+        return keys.length ? `Returned ${keys.slice(0, 6).map(e).join(", ")}.` : "";
+      }
+    }
+  }
+
+  function updateSpec(name, o) {
+    const s = S.spec;
+    if (name === "load_dataset") Object.assign(s, { source: o.source, cells: o.n_cells, cellsLoaded: o.n_cells, genes: o.n_genes, genesLoaded: o.n_genes, clusters: null, types: null });
+    else if (name === "filter_cells_and_genes") Object.assign(s, { cells: o.cells_after, genes: o.genes_after });
+    else if (name === "cluster_cells") s.clusters = o.n_clusters;
+    else if (name === "annotate_clusters") s.types = Object.keys(o.cell_types || {}).filter((k) => k !== "Unassigned").length;
+    else return;
+    renderSpec(true);
+  }
+
+  function setVal(node, v, flash) {
+    const text = v == null ? "–" : fmt(v);
+    if (node.textContent === text) return;
+    node.textContent = text;
+    node.classList.toggle("is-empty", v == null);
+    if (flash && v != null) { node.classList.remove("flash"); void node.offsetWidth; node.classList.add("flash"); }
+  }
+
+  function renderSpec(flash) {
+    const s = S.spec;
+    setVal(el.cells, s.cells, flash);
+    setVal(el.genes, s.genes, flash);
+    setVal(el.clusters, s.clusters, flash);
+    setVal(el.types, s.types, flash);
+    el.cellsSub.textContent = s.cellsLoaded == null ? "" : s.cells === s.cellsLoaded ? "loaded" : `of ${fmt(s.cellsLoaded)} loaded`;
+    el.genesSub.textContent = s.genesLoaded == null ? "" : s.genes === s.genesLoaded ? "loaded" : `of ${fmt(s.genesLoaded)} loaded`;
+    el.src.textContent = s.source ? capital(s.source) : "No data yet";
+    el.src.classList.toggle("is-empty", !s.source);
+  }
+
+  function fileUrl(name) {
+    const id = encodeURIComponent(S.runId), file = encodeURIComponent(name);
+    return STATIC ? `recordings/${id}/${file}` : `api/runs/${id}/files/${file}`;
+  }
+
+  function showFigure(file, color) {
+    const what = color === "cell_type" ? "cell type" : "cluster";
+    const n = S.spec.cells;
+    el.img.src = `${fileUrl(file)}?t=${Date.now()}`;
+    el.img.alt = `UMAP plot of ${n != null ? fmt(n) + " " : ""}cells, colored by ${what}`;
+    el.caption.textContent = `UMAP of ${n != null ? fmt(n) + " cells" : "the cells"} that passed quality control, colored by ${what}.`;
+    el.figure.hidden = false;
+  }
+
+  function onFinish(ev) {
+    const ok = ev.reason === "answered";
+    const u = ev.usage || {};
+    const tokens = (u.prompt_tokens || 0) + (u.completion_tokens || 0);
+    const li = document.createElement("li");
+    li.className = `step ${ok ? "is-final" : "is-error"}`;
+    li.innerHTML = `<span class="marker" aria-hidden="true">${ok ? CHECK : "!"}</span><div class="step-body"><div class="step-head"><span class="step-name">${ok ? "Answer written" : "Stopped at the step limit"}</span><span class="step-time">${seconds(ev.seconds)} in total</span></div><p class="step-summary">${plural(ev.n_tool_steps, "tool call")}${tokens ? `, ${fmt(tokens)} tokens` : ""}.</p></div>`;
+    append(li);
+    el.stepCount.textContent = `${plural(ev.n_tool_steps, "tool call")}, ${seconds(ev.seconds)}`;
+    el.answer.innerHTML = renderMarkdown(ev.answer || "");
+    announce(ok ? "The answer is ready." : "The run stopped at the step limit.");
+  }
+
+  function onDone(ev) {
+    S.finished = true;
+    S.running = false;
+    el.again.disabled = false;
+    if (el.answer.querySelector(".placeholder")) el.answer.innerHTML = renderMarkdown(ev.answer || "");
+    const files = (ev.files || []).filter((f) => FILE_ORDER.includes(f)).sort((a, b) => FILE_ORDER.indexOf(a) - FILE_ORDER.indexOf(b));
+    el.fileList.innerHTML = files.map((f) => `<li><a href="${fileUrl(f)}" download="${esc(f)}">${esc(f)}</a><span>${esc(FILE_NOTES[f])}</span></li>`).join("");
+    el.files.hidden = files.length === 0;
+    el.script.hidden = !files.includes("workflow.py");
+    const g = ev.guard || { checked: 0, blocked: 0 };
+    el.guardLine.classList.toggle("is-alert", g.blocked > 0);
+    el.guardLine.innerHTML = `${SHIELD}<span>The privacy guard checked ${plural(g.checked, "tool output")} and blocked ${g.blocked ? fmt(g.blocked) : "none"}. This page shows only what the model saw.</span>`;
+    el.guardLine.hidden = false;
+    el.askedMeta.textContent = STATIC
+      ? `${metaText(S.body)}. The original run took ${seconds(ev.seconds)}.`
+      : `${metaText(S.body)}. Finished in ${seconds(ev.seconds)}.`;
+  }
+
+  function runFailed(msg) {
+    S.finished = true;
+    S.running = false;
+    el.again.disabled = false;
+    for (const p of S.pending) { p.li.classList.remove("is-running"); $(".step-state", p.li).textContent = "Not finished"; }
+    S.pending = [];
+    const li = document.createElement("li");
+    li.className = "step is-error";
+    li.innerHTML = `<span class="marker" aria-hidden="true">!</span><div class="step-body"><div class="step-head"><span class="step-name">The run stopped</span></div><p class="step-error">${esc(msg)}</p></div>`;
+    append(li);
+    el.answer.innerHTML = '<p class="placeholder">No answer: the run stopped before the agent finished. The steps show how far it got.</p>';
+    announce("The run stopped with an error.");
+  }
+
+  el.script.addEventListener("toggle", async () => {
+    if (!el.script.open || el.scriptPre.textContent) return;
+    el.scriptPre.textContent = "Loading…";
+    try {
+      const res = await fetch(fileUrl("workflow.py"));
+      el.scriptPre.textContent = res.ok ? await res.text() : "Couldn't load the script.";
+    } catch {
+      el.scriptPre.textContent = "Couldn't load the script.";
+    }
+  });
+
+  // ----- a small Markdown renderer for the answer --------------------------------
+  // Handles what the agent writes: paragraphs, tables, lists, headings, bold, italics
+  // and code. Everything is escaped first, so model output can't inject markup.
+
+  function inline(text) {
+    const codes = [];
+    let t = esc(text).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+    t = t.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    t = t.replace(/(^|[^\w*])\*([^*\s][^*]*?)\*(?![\w*])/g, "$1<em>$2</em>");
+    t = t.replace(/(^|[^\w])_([^_\s][^_]*?)_(?!\w)/g, "$1<em>$2</em>");
+    t = italicGenes(t);
+    return t.replace(/\u0000(\d+)\u0000/g, (_, k) => `<code>${codes[Number(k)]}</code>`);
+  }
+
+  const isRow = (l) => /^\s*\|.*\|\s*$/.test(l);
+  const isRule = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
+  const isItem = (l) => /^\s*([-*+]|\d+[.)])\s+/.test(l);
+  const isHead = (l) => /^#{1,6}\s+/.test(l);
+  const isFence = (l) => /^\s*```/.test(l);
+
+  function table(rows) {
+    const cells = (r) => r.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim());
+    const head = cells(rows[0]);
+    const body = rows.slice(2).map(cells);
+    const numeric = head.map((_, j) => body.length > 0 && body.every((r) => /^[<>~]?-?[\d,.]+%?$/.test(r[j] || "")));
+    const cls = (j) => (numeric[j] ? ' class="num"' : "");
+    return `<table><thead><tr>${head.map((h, j) => `<th${cls(j)}>${inline(h)}</th>`).join("")}</tr></thead><tbody>${
+      body.map((r) => `<tr>${head.map((_, j) => `<td${cls(j)}>${inline(r[j] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  }
+
+  function renderMarkdown(md) {
+    const lines = String(md).replace(/\r/g, "").split("\n");
+    let html = "";
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      if (isFence(line)) {
+        const code = [];
+        i++;
+        while (i < lines.length && !isFence(lines[i])) code.push(lines[i++]);
+        i++;
+        html += `<pre>${esc(code.join("\n"))}</pre>`;
+        continue;
+      }
+      if (isRow(line) && i + 1 < lines.length && isRule(lines[i + 1])) {
+        const rows = [];
+        while (i < lines.length && isRow(lines[i])) rows.push(lines[i++]);
+        html += table(rows);
+        continue;
+      }
+      if (isHead(line)) {
+        const m = line.match(/^(#{1,6})\s+(.*)$/);
+        const level = Math.min(m[1].length + 2, 6);
+        html += `<h${level}>${inline(m[2])}</h${level}>`;
+        i++;
+        continue;
+      }
+      if (isItem(line)) {
+        const ordered = /^\s*\d/.test(line);
+        const items = [];
+        while (i < lines.length && isItem(lines[i])) items.push(lines[i++].replace(/^\s*([-*+]|\d+[.)])\s+/, ""));
+        const tag = ordered ? "ol" : "ul";
+        html += `<${tag}>${items.map((t) => `<li>${inline(t)}</li>`).join("")}</${tag}>`;
+        continue;
+      }
+      const para = [];
+      while (i < lines.length && lines[i].trim() && !isFence(lines[i]) && !isHead(lines[i]) && !isItem(lines[i]) && !(isRow(lines[i]) && i + 1 < lines.length && isRule(lines[i + 1]))) para.push(lines[i++].trim());
+      html += `<p>${inline(para.join(" "))}</p>`;
+    }
+    return html || '<p class="placeholder">The agent finished without writing an answer.</p>';
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

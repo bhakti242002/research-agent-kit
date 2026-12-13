@@ -1,0 +1,16 @@
+{
+  "question": "Which cluster expresses MS4A1 most strongly, and what fraction of its cells express it?",
+  "model": "scripted:ms4a1",
+  "data": "synthetic",
+  "stopped_reason": "answered",
+  "tool_steps": 9,
+  "usage": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  },
+  "seconds": 1.658,
+  "privacy_guard": {
+    "outputs_checked": 9,
+    "violations_blocked": []
+  }
+}

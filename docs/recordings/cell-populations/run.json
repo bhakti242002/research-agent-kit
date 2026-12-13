@@ -1,0 +1,16 @@
+{
+  "question": "What cell populations are in this sample, how many cells are in each, and which marker genes define them?",
+  "model": "scripted:full_workflow",
+  "data": "synthetic",
+  "stopped_reason": "answered",
+  "tool_steps": 12,
+  "usage": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0
+  },
+  "seconds": 1.929,
+  "privacy_guard": {
+    "outputs_checked": 12,
+    "violations_blocked": []
+  }
+}

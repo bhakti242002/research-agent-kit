@@ -1,0 +1,13 @@
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.venv/
+.DS_Store
+
+# Run outputs and downloaded data, at the top level only (docs/recordings is the online demo and is committed)
+/runs/
+/data/
+/figures/
+
+# Never commit API keys
+.env

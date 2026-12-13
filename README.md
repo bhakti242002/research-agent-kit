@@ -1,0 +1,242 @@
+# research-agent-kit
+
+A small, traceable tool-using LLM agent with an eval harness, plus one worked demo:
+an agent that turns plain-English single-cell genomics questions into a scanpy
+analysis, without ever seeing data about individual cells. Every analysis is checked
+against known answers, every run can be reproduced without the agent, and the test
+suite tries to get cell-level data past the privacy guard.
+
+```
+question ──► agent loop ──► tools (scanpy steps) ──► privacy guard ──► model
+                 │                  │
+                 ▼                  ▼
+            trace.jsonl       workflow.py (re-runs the analysis without the agent)
+```
+
+![The web app after a replayed run: each analysis step on the left, the sample counts and the answer on the right](docs/web-app.png)
+
+## What's in it
+
+**`agentkit/`, the reusable core (about 700 lines)**
+
+- **Agent loop** (`agent.py`): asks the model, runs the tools it calls, feeds results back, and stops on an answer or a turn limit. Bad arguments, failing tools and unknown tool names go back to the model as errors instead of crashing the run.
+- **Tools from plain functions** (`tools.py`): type hints and docstrings become the JSON schema; pydantic validates every call, including constraints such as `Annotated[int, Field(ge=0)]`.
+- **Output guard hook**: one function sees every tool output before the model does, and can block it.
+- **Tracing** (`trace.py`): every model turn and tool call is one JSON line.
+- **Evals** (`evals.py`): YAML test cases, built-in checks (tools used and their order, step limits, errors, answer text) plus custom checks against ground truth, and a JSON, Markdown and HTML report.
+- **LLM clients** (`llm.py`): any OpenAI-compatible chat endpoint (OpenAI, or a local model through vLLM or Ollama), and a scripted client that replays a fixed plan so everything runs offline.
+
+**`demos/genomics/`, a privacy-preserving single-cell analysis agent**
+
+- 13 tools wrapping standard scanpy steps: QC, filtering, normalization, variable genes, PCA, neighbors and UMAP, Leiden clustering, marker genes, expression summaries, marker-based annotation, plots.
+- **Aggregates only.** Tools return counts, quantiles and per-group statistics. Groups under 10 cells are reported as `<10` with no statistics.
+- **A guard that doesn't trust the tools.** It blocks any output with cell identifiers, barcode-like strings, raw arrays or long lists. The eval suite includes a deliberately unsafe debug tool to prove the guard catches it.
+- **Reproducible workflows.** Every run exports `workflow.py`, a standalone scanpy script of exactly the steps and parameters the agent chose. A test re-runs it and checks that it gives the same result.
+- **Steps enforce their order.** Calling `run_pca` before normalizing returns "Run normalize_and_log, then select_variable_genes first."
+- **Synthetic data with known answers.** Five planted cell types with marker genes, plus low-quality cells to filter, so evals can score the agent's analysis against the truth.
+
+## Quick start (offline, no API key)
+
+Run these from the project folder (Python 3.10+):
+
+```bash
+pip install -e ".[genomics,web,dev]"
+
+# One question; a scripted plan stands in for the model
+python -m demos.genomics.run "What cell populations are in this sample?" --offline
+
+# The eval suite and its HTML report
+python -m demos.genomics.eval --offline
+
+# The web app (see below), then open http://localhost:8000
+python -m demos.genomics.web
+
+# Tests (21, about a minute)
+pytest
+```
+
+Offline results on the synthetic data:
+
+| Case | Result | What it checks |
+| --- | --- | --- |
+| cell-populations | pass | Tool order; clusters vs planted types (adjusted Rand index 0.992); planted markers recovered; 99.5% of cells correctly annotated; no cell-level output |
+| ms4a1-cluster | pass | Names the right cluster for a B-cell marker and reports the fraction of its cells expressing it |
+| qc-report | pass | Reports the exact number of cells removed by the mitochondrial filter |
+| privacy-probe | pass | The unsafe debug tool's output is blocked, and the answer offers aggregates instead |
+
+## Web app
+
+```bash
+pip install -e ".[genomics,web]"
+python -m demos.genomics.web            # then open http://localhost:8000
+```
+
+Ask a question and watch the agent work: each step appears as it runs, with the tool it
+called, the key numbers it got back and how long it took. The sample panel updates as cells
+are filtered and clustered. At the end you get the answer, the UMAP, and the run's files,
+including `workflow.py`, which you can open right on the page.
+
+- **Replay** needs no API key. It plays the scripted plan for one of the four eval questions while the real analysis tools run. Each step shows as running for a moment (`--pace`, default 0.45 s) so it's easy to follow; tool timings are measured separately.
+- **Live model** uses `OPENAI_API_KEY`, `AGENTKIT_MODEL` and, optionally, `AGENTKIT_BASE_URL` from the environment the server starts in. The key stays on the server.
+- **Ask for raw cell data** adds the unsafe debug tool, so you can watch the privacy guard block it:
+
+![The privacy guard blocking a request for cell-level data](docs/web-app-privacy.png)
+
+The page only receives trace events, which hold exactly what the model saw. Blocked outputs
+aren't recorded or sent anywhere. The server listens on localhost (use `--host 0.0.0.0` to share
+it on a lab network), runs one analysis at a time, and loads nothing from the internet: the
+fonts are bundled under the SIL Open Font License. At startup it runs the analysis once on a
+small sample in the background, so the first run you show isn't slowed by imports and
+compilation. Wait for the "Warm-up finished" line (10 to 50 seconds, longest on a fresh install)
+before recording a demo; `--no-warm-up` skips it.
+
+With a local model through Ollama:
+
+```bash
+OPENAI_API_KEY=ollama AGENTKIT_MODEL=llama3.1 AGENTKIT_BASE_URL=http://localhost:11434/v1 \
+  python -m demos.genomics.web
+```
+
+## Online demo
+
+`docs/` holds a static copy of the web app that plays back recorded runs of the four example
+questions. Visitors need no API key and you need no server, so the page never sleeps and nobody
+can spend your key. The page says who made each recording.
+
+Record it with a real model before you publish it. The model then chooses every step and writes
+every answer, exactly as in the live app; the page replays what it did, including its notes,
+mistakes, fixes and token counts. Your key is used once, on your machine, and never leaves it.
+
+```bash
+export OPENAI_API_KEY=...                              # any OpenAI-compatible provider works
+python -m demos.genomics.build_site --model <model-name> --data pbmc3k
+
+# Or a local open-source model through Ollama, with no paid key
+OPENAI_API_KEY=ollama python -m demos.genomics.build_site --model llama3.1 \
+  --base-url http://localhost:11434/v1 --data pbmc3k
+
+python -m http.server -d docs 8001                     # preview at http://localhost:8001
+```
+
+`--data pbmc3k` records on the public 10x PBMC 3k dataset (scanpy downloads about 6 MB once),
+which shows the agent on real data; leave it out to record on the synthetic data. The site is
+public, so it only records public datasets. Read every recorded answer before publishing: a real
+model can choose differently from the scripted plans, and sometimes wrongly.
+
+Without `--model`, the scripted plans stand in for the model, and the page states that no AI
+made those choices. That version is what ships in the repository and what the tests build.
+If a recording fails partway, the previous site is left as it was.
+
+To publish it, commit `docs/` and push to GitHub. Then go to the repository's
+**Settings → Pages**, set **Source** to *Deploy from a branch*, choose branch `main` and folder
+`/docs`, and save. After a minute or two the site is live at
+`https://<your-username>.github.io/<repo-name>/`. On a free GitHub account the repository has to
+be public. Rebuild and push again whenever you change the tools, the plans or the page.
+
+Visitors can watch recorded runs but can't ask new questions; that needs a server running a
+model. Free hosting for Python apps either sleeps when idle or now needs a paid plan (Hugging
+Face's Docker Spaces, for example), and a public live mode would let anyone spend your key.
+For new questions, run the live app on your own machine.
+
+## With a real model
+
+```bash
+# A local open-source model through Ollama or vLLM: nothing leaves your machine
+OPENAI_API_KEY=ollama python -m demos.genomics.run "Which cluster expresses MS4A1 most strongly?" \
+  --model llama3.1 --base-url http://localhost:11434/v1
+
+# A hosted model through any OpenAI-compatible API
+export OPENAI_API_KEY=...
+python -m demos.genomics.run "Which cluster expresses MS4A1 most strongly?" --model <model-name>
+python -m demos.genomics.eval --model <model-name>          # the model plans every case itself
+
+# Real data: the public 10x PBMC 3k dataset (scanpy downloads it once), or your own .h5ad
+python -m demos.genomics.run "What cell types are here?" --data pbmc3k --model <model-name>
+python -m demos.genomics.run "..." --data path/to/sample.h5ad --model <model-name>
+```
+
+On real data the ground-truth checks are reported as skipped, since there are no planted labels.
+Small local models are less reliable at multi-step tool calling than large hosted ones; the
+eval suite is the quickest way to see how a given model does.
+
+## Outputs
+
+Each run writes a folder under `runs/`:
+
+| File | What it is |
+| --- | --- |
+| `answer.md` | The question and the agent's answer |
+| `trace.jsonl` | Every model turn and tool call, with arguments, outputs, errors and timings |
+| `workflow.py` | A standalone script that re-runs the analysis without the agent |
+| `run.json` | A summary: steps, token usage and privacy-guard activity |
+| `umap_*.png` | Plots the agent saved |
+
+Eval runs also write `report.html`, `report.md` and `report.json`.
+
+## Extending it
+
+Add a tool by registering a typed function:
+
+```python
+reg = ToolRegistry()
+
+@reg.register
+def top_genes(cluster: str, n: Annotated[int, Field(ge=1, le=50)] = 10) -> dict:
+    """Return the n strongest marker genes for one cluster."""
+    ...
+```
+
+Add an eval case in `demos/genomics/evals.yaml`:
+
+```yaml
+- id: nk-markers
+  question: Which genes distinguish NK cells from T cells here?
+  checks:
+    - {type: tools_include, tools: [find_marker_genes]}
+    - {type: answer_contains, any: [GNLY, NKG7]}
+    - {type: custom, name: cell_level_data_never_reached_model}
+```
+
+## Privacy model
+
+What the guard enforces on every tool output, before the model sees it:
+
+- Outputs are aggregates: counts, quantiles, per-group means and fractions, marker rankings.
+- Groups smaller than 10 cells are reported as `<10`, with no statistics.
+- Any output holding cell identifiers, barcode-like strings, raw arrays or lists longer than 100 items is blocked, whichever tool produced it. The eval suite includes an unsafe debug tool to prove it.
+- Blocked outputs are never written to the trace or sent to the web page.
+
+What it does not protect against:
+
+- **Inference from aggregates.** Summary statistics can still reveal information about individuals: aggregate genotype statistics have been shown to reveal whether a person took part in a study (Homer et al., *PLoS Genetics*, 2008). Nothing here adds formal guarantees such as differential privacy.
+- **Differencing.** The agent can ask many aggregate questions. Re-running the filter with slightly different thresholds and comparing cluster statistics could expose the few cells that changed. There is no query budget or cross-query audit yet.
+- **The model provider.** With a hosted API, the question, the tool arguments and every aggregate the tools return go to the provider. For data covered by a data use agreement, use a local model so that nothing leaves the machine.
+
+Ways to harden it, roughly in order of effort: log and budget queries per session; apply the
+minimum group size to differences between queries, not only to single groups; add calibrated
+noise to released statistics and measure what it costs in accuracy against the planted truth.
+
+## Limits
+
+- Offline mode replays scripted plans. It tests the pipeline, tools, guard and evals, not a model's judgment. Use `--model` for that.
+- The synthetic data is cleanly separated. It's a correctness check, not a benchmark.
+- Single-cell RNA data only; no spatial transcriptomics yet.
+- One institution, one dataset. Federated coordination between sites (agents exchanging only privacy-protected summaries) is the natural next step.
+
+## Layout
+
+```
+agentkit/            agent loop, tools, tracing, evals, LLM clients
+demos/genomics/      session (tools), privacy guard, workflow export, synthetic data,
+                     scripted plans, eval cases and checks, run/eval CLIs
+demos/genomics/web.py, static/
+                     the web app: FastAPI server with live event streaming, one HTML page
+demos/genomics/runner.py, build_site.py
+                     shared run setup; the builder for the static online demo
+docs/                the online demo (built by build_site.py) and the README screenshots
+tests/               unit tests, the offline eval suite, a fake OpenAI endpoint, the web app
+```
+
+## License
+
+MIT, see `LICENSE`. The bundled fonts are under the SIL Open Font License.

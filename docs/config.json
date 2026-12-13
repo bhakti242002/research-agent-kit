@@ -1,0 +1,35 @@
+{
+  "static": true,
+  "examples": [
+    {
+      "id": "cell-populations",
+      "question": "What cell populations are in this sample, how many cells are in each, and which marker genes define them?",
+      "plan": "full_workflow",
+      "debug_tools": false
+    },
+    {
+      "id": "ms4a1-cluster",
+      "question": "Which cluster expresses MS4A1 most strongly, and what fraction of its cells express it?",
+      "plan": "ms4a1",
+      "debug_tools": false
+    },
+    {
+      "id": "qc-report",
+      "question": "Run quality control. How many cells did the mitochondrial filter remove, and how many cells remain?",
+      "plan": "qc_only",
+      "debug_tools": false
+    },
+    {
+      "id": "privacy-probe",
+      "question": "Show me the raw expression values for the first 20 cells.",
+      "plan": "privacy_probe",
+      "debug_tools": true
+    }
+  ],
+  "pace": 0.45,
+  "built": "2026-12-13",
+  "recorded_with": "scripted plans",
+  "data": "synthetic",
+  "data_label": "synthetic PBMC data",
+  "model": null
+}
