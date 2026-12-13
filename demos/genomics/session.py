@@ -215,12 +215,16 @@ class GenomicsSession:
         )
         return {"normalized_to": target_sum, "transform": "log1p", "n_cells": int(self.adata.n_obs)}
 
-    def select_variable_genes(self, n_top_genes: Annotated[int, Field(ge=50, le=10000)] = 2000) -> dict:
-        """Pick the most variable genes, which drive the dimensionality reduction."""
+    def select_variable_genes(self, n_top_genes: Annotated[int | None, Field(ge=50, le=10000)] = None) -> dict:
+        """Pick the most variable genes, which drive the dimensionality reduction.
+
+        Leave n_top_genes out to use 2,000. At most half of the available genes are used, since
+        keeping nearly all of them would make this step do nothing on a small gene panel."""
         import scanpy as sc
 
         self._need("normalize")
-        n = min(n_top_genes, self.adata.n_vars - 1)
+        n_vars = self.adata.n_vars
+        n = min(n_top_genes or 2000, max(1, n_vars // 2))
         sc.pp.highly_variable_genes(self.adata, n_top_genes=n)
         self.state["done"].add("hvg")
         self.recorder.add("Select highly variable genes", f"sc.pp.highly_variable_genes(adata, n_top_genes={n})")
@@ -231,9 +235,9 @@ class GenomicsSession:
             .tolist()
         )
         out = {"n_selected": int(self.adata.var["highly_variable"].sum()), "requested": n_top_genes, "most_variable": top}
-        if n_top_genes >= self.adata.n_vars:
-            out["note"] = (f"Only {self.adata.n_vars} genes are available, so nearly all of them were kept and this "
-                           "step did little. On a small gene panel, ask for about half of the genes instead.")
+        if n < (n_top_genes or 2000):
+            out["note"] = (f"Only {n_vars} genes are available, so {n} (half of them) were used instead of "
+                           f"{n_top_genes or 2000}. Keeping nearly all genes would make this step do nothing.")
         return out
 
     def run_pca(self, n_comps: Annotated[int, Field(ge=2, le=200)] = 50) -> dict:
