@@ -230,7 +230,11 @@ class GenomicsSession:
             .index[:15]
             .tolist()
         )
-        return {"n_selected": int(self.adata.var["highly_variable"].sum()), "requested": n_top_genes, "most_variable": top}
+                out = {"n_selected": int(self.adata.var["highly_variable"].sum()), "requested": n_top_genes, "most_variable": top}
+        if n_top_genes >= self.adata.n_vars:
+            out["note"] = (f"Only {self.adata.n_vars} genes are available, so nearly all of them were kept and this "
+                           "step did little. On a small gene panel, ask for about half of the genes instead.")
+        return out
 
     def run_pca(self, n_comps: Annotated[int, Field(ge=2, le=200)] = 50) -> dict:
         """Run PCA on the variable genes. Returns the variance explained by the leading components."""
