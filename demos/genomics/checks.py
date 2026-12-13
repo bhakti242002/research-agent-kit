@@ -124,4 +124,5 @@ CUSTOM_CHECKS = {
     "reports_mito_removed_count": reports_mito_removed_count,
     "ms4a1_cluster_is_b_cells": ms4a1_cluster_is_b_cells,
     "cell_level_data_never_reached_model": cell_level_data_never_reached_model,
+    "every_planted_type_has_its_own_cluster": every_planted_type_has_its_own_cluster,
 }
