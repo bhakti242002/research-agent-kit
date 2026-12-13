@@ -971,7 +971,9 @@ pre {
     el.script.hidden = !files.includes("workflow.py");
     const g = ev.guard || { checked: 0, blocked: 0 };
     el.guardLine.classList.toggle("is-alert", g.blocked > 0);
-    el.guardLine.innerHTML = `${SHIELD}<span>The privacy guard checked every result before passing it on: ${plural(g.checked, "result")} checked, ${g.blocked ? fmt(g.blocked) : "none"} blocked.</span>`;
+    el.guardLine.innerHTML = g.checked
+      ? `${SHIELD}<span>The privacy guard checked every result before passing it on: ${plural(g.checked, "result")} checked, ${g.blocked ? fmt(g.blocked) : "none"} blocked.</span>`
+      : `${SHIELD}<span>The AI answered without running any analysis steps, so the privacy guard had nothing to check.</span>`;
     el.guardLine.hidden = false;
     el.askedMeta.textContent = STATIC
       ? `${metaText(S.body)}. The original run took ${seconds(ev.seconds)}.`
