@@ -839,6 +839,15 @@ pre {
     body.insertAdjacentHTML("beforeend", `<details><summary>Show details</summary><p class="io-label">What was asked for</p><pre>${esc(input)}</pre><p class="io-label">What came back, after the privacy guard</p><pre>${esc(output)}</pre></details>`);
   }
 
+  // Tool errors are written for the AI ("Run normalize_and_log first."). Show them with the step names
+  // this page uses.
+  function friendlyError(msg) {
+    const s = String(msg || "").replace(/^[A-Za-z]*Error:\s*/, "");
+    const order = s.match(/^(?:No dataset is loaded\. )?Run (.+) first\.$/);
+    if (order) return `This step needs ${order[1].split(", then ").map((n) => `“${toolName(n)}”`).join(", then ")} first.`;
+    return s.replace(/\b[a-z]+(?:_[a-z0-9]+)+\b/g, (n) => (TOOL_NAMES[n] ? `“${TOOL_NAMES[n]}”` : n));
+  }
+
   function collectGenes(name, args, out) {
     if (name === "select_variable_genes") addGenes(out.most_variable);
     if (name === "find_marker_genes") for (const v of Object.values(out.clusters || {})) if (Array.isArray(v.markers)) addGenes(v.markers.map((m) => m.gene));
