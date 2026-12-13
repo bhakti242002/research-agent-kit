@@ -830,7 +830,7 @@ pre {
       li.classList.add("is-error");
       marker.textContent = "!";
       state.textContent = "Failed";
-      body.insertAdjacentHTML("beforeend", `<p class="step-error">${esc(ev.error)} <span class="hint">The error was passed back so the agent can correct its next step.</span></p>`);
+      body.insertAdjacentHTML("beforeend", `<p class="step-error">${esc(friendlyError(ev.error))} <span class="hint">The error was passed back so the agent can correct its next step.</span></p>`);
       announce(`Step ${ev.step} failed.`);
     }
     const input = JSON.stringify(ev.arguments || {}, null, 2);
