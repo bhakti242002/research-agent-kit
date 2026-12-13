@@ -6,7 +6,7 @@ ENV PYTHONUNBUFFERED=1 \
     AGENTKIT_PORT=7860
 WORKDIR /app
 COPY pyproject.toml ./
-COPY src ./src
+COPY agentkit ./agentkit
 COPY demos ./demos
 RUN pip install --no-cache-dir .
 RUN python -c "import agentkit, demos.genomics.web; print('import ok')"
