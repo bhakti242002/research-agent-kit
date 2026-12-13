@@ -10,13 +10,20 @@ back the scripted plan for one of the eval questions while the real analysis too
 
 The page only ever receives trace events, which hold exactly what the model saw: tool
 outputs after the privacy guard. Blocked outputs are not recorded anywhere.
+
+For a public server (see deploy/), set AGENTKIT_ACCESS_CODE: live runs then need that code,
+the model is fixed to AGENTKIT_MODEL, and AGENTKIT_MAX_LIVE_RUNS_PER_DAY caps how many live
+runs a day can spend on your key. Replays stay open to everyone, since they call no model.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
+import hmac
 import json
 import os
+import shutil
 import threading
 import time
 import uuid
@@ -82,13 +89,34 @@ class RunRequest(BaseModel):
     plan: str = "full_workflow"
     model: str | None = Field(default=None, max_length=200)
     debug_tools: bool = False
+    access_code: str | None = Field(default=None, max_length=200)
 
 
-def create_app(out_base: str | Path = "runs", pace: float = 0.45) -> FastAPI:
+def _env_int(name: str) -> int | None:
+    value = os.environ.get(name, "").strip()
+    return int(value) if value else None
+
+
+def create_app(
+    out_base: str | Path = "runs",
+    pace: float = 0.45,
+    access_code: str | None = None,
+    daily_limit: int | None = None,
+) -> FastAPI:
     app = FastAPI(title="Single-cell research agent")
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     runs: dict[str, Run] = {}
     busy = threading.Lock()
+    access_code = access_code or os.environ.get("AGENTKIT_ACCESS_CODE") or None
+    daily_limit = daily_limit if daily_limit is not None else _env_int("AGENTKIT_MAX_LIVE_RUNS_PER_DAY")
+    model_locked = access_code is not None  # on a public server, visitors can't pick another model
+    live_runs: dict[str, int] = {}  # UTC date -> live runs started that day
+    counter = threading.Lock()
+
+    def live_runs_left() -> int | None:
+        if daily_limit is None:
+            return None
+        return max(0, daily_limit - live_runs.get(dt.datetime.now(dt.timezone.utc).date().isoformat(), 0))
 
     @app.get("/", response_class=HTMLResponse)
     def index() -> str:
@@ -102,13 +130,22 @@ def create_app(out_base: str | Path = "runs", pace: float = 0.45) -> FastAPI:
             "base_url": os.environ.get("AGENTKIT_BASE_URL"),
             "examples": examples(),
             "pace": pace,
+            "access_code_required": access_code is not None,
+            "model_locked": model_locked,
+            "live_runs_left": live_runs_left(),
         }
 
     @app.post("/api/runs")
     def start(req: RunRequest) -> dict[str, str]:
         if req.offline and req.plan not in PLANS:
             raise HTTPException(400, f"Unknown plan '{req.plan}'. Choose from: {', '.join(PLANS)}.")
-        if not req.offline and not (req.model or os.environ.get("AGENTKIT_MODEL")):
+        if not req.offline and access_code is not None:
+            if not hmac.compare_digest((req.access_code or "").strip().encode(), access_code.encode()):
+                raise HTTPException(403, "That access code isn't right. Replays work without one.")
+        if not req.offline and live_runs_left() == 0:
+            raise HTTPException(429, "Today's live runs are used up. Try a replay, or come back tomorrow.")
+        model = os.environ.get("AGENTKIT_MODEL") if model_locked else (req.model or os.environ.get("AGENTKIT_MODEL"))
+        if not req.offline and not model:
             raise HTTPException(400, "Enter a model name, or start the server with AGENTKIT_MODEL set.")
         if not req.offline and not os.environ.get("OPENAI_API_KEY"):
             raise HTTPException(
@@ -123,7 +160,7 @@ def create_app(out_base: str | Path = "runs", pace: float = 0.45) -> FastAPI:
             tracer = StreamTracer(out / "trace.jsonl", run, pace if req.offline else 0.0)
             try:
                 session, llm, agent = make_agent(
-                    out, tracer, data=req.data, offline=req.offline, plan_name=req.plan, model=req.model, debug_tools=req.debug_tools
+                    out, tracer, data=req.data, offline=req.offline, plan_name=req.plan, model=model, debug_tools=req.debug_tools
                 )
             except Exception:
                 tracer.close()
@@ -131,9 +168,15 @@ def create_app(out_base: str | Path = "runs", pace: float = 0.45) -> FastAPI:
         except Exception as e:  # e.g. no model name or API key configured for a live run
             busy.release()
             raise HTTPException(400, str(e)) from e
+        if not req.offline:
+            with counter:
+                today = dt.datetime.now(dt.timezone.utc).date().isoformat()
+                if today not in live_runs:
+                    live_runs.clear()  # a new day: forget earlier counts
+                live_runs[today] = live_runs.get(today, 0) + 1
         runs[rid] = run
-        for old in list(runs)[:-KEEP_RUNS]:
-            runs.pop(old, None)
+        for old in list(runs)[:-KEEP_RUNS]:  # forget old runs and delete their files
+            shutil.rmtree(runs.pop(old).dir, ignore_errors=True)
 
         def work() -> None:
             try:
@@ -189,7 +232,7 @@ def main(argv: list[str] | None = None) -> None:
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to let other machines on your network connect")
-    p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8000")), help="default: $PORT or 8000")
     p.add_argument("--pace", type=float, default=0.45, help="seconds each replayed step shows as running (0 for none)")
     p.add_argument("--out", default="runs", help="folder for run outputs")
     p.add_argument("--no-warm-up", action="store_true", help="skip running the analysis once at startup")
