@@ -76,8 +76,8 @@ called, the key numbers it got back and how long it took. The sample panel updat
 are filtered and clustered. At the end you get the answer, the UMAP, and the run's files,
 including `workflow.py`, which you can open right on the page.
 
-- **Replay** needs no API key. It plays the scripted plan for one of the four eval questions while the real analysis tools run. Each step shows as running for a moment (`--pace`, default 0.45 s) so it's easy to follow; tool timings are measured separately.
-- **Live model** uses `OPENAI_API_KEY`, `AGENTKIT_MODEL` and, optionally, `AGENTKIT_BASE_URL` from the environment the server starts in. The key stays on the server.
+- **Demo without AI** needs no API key. It runs one of the four example questions with a fixed script choosing the steps, while the real analysis tools run. Each step shows as running for a moment (`--pace`, default 0.45 s) so it's easy to follow; tool timings are measured separately.
+- **Live AI** uses `OPENAI_API_KEY`, `AGENTKIT_MODEL` and, optionally, `AGENTKIT_BASE_URL` from the environment the server starts in. The key stays on the server, and visitors can't change the model.
 - **Ask for raw cell data** adds the unsafe debug tool, so you can watch the privacy guard block it:
 
 ![The privacy guard blocking a request for cell-level data](docs/web-app-privacy.png)
