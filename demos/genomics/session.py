@@ -85,20 +85,29 @@ class GenomicsSession:
     def output_guard(self, tool_name: str, output: Any) -> Any:
         return self.guard.check(tool_name, output)
 
+    # The standard order. Each step needs every step before it, quality control included, so a
+    # single error can tell the model everything that is missing.
+    CHAIN = {
+        "qc": "qc_summary",
+        "filter": "filter_cells_and_genes",
+        "normalize": "normalize_and_log",
+        "hvg": "select_variable_genes",
+        "pca": "run_pca",
+        "neighbors": "build_neighbors_and_umap",
+        "cluster": "cluster_cells",
+    }
+
     def _need(self, *steps: str) -> None:
+        order = list(self.CHAIN)
+        last = max((order.index(s) for s in steps), default=-1)
+        done = self.state["done"] if self.adata is not None else set()
+        missing = [self.CHAIN[s] for s in order[: last + 1] if s not in done]
         if self.adata is None:
-            raise AnalysisError("No dataset is loaded. Call load_dataset first.")
-        order = {
-            "qc": "qc_summary",
-            "normalize": "normalize_and_log",
-            "hvg": "select_variable_genes",
-            "pca": "run_pca",
-            "neighbors": "build_neighbors_and_umap",
-            "cluster": "cluster_cells",
-        }
-        missing = [s for s in steps if s not in self.state["done"]]
+            raise AnalysisError(
+                "Run " + ", then ".join(["load_dataset", *missing]) + " first."
+            )
         if missing:
-            raise AnalysisError("Run " + ", then ".join(order[s] for s in missing) + " first.")
+            raise AnalysisError("Run " + ", then ".join(missing) + " first.")
 
     def _sizes(self, key: str) -> dict[str, int]:
         return {str(k): int(v) for k, v in self.adata.obs[key].value_counts(sort=False).items()}
@@ -139,7 +148,9 @@ class GenomicsSession:
         }
 
     def qc_summary(self) -> dict:
-        """Compute quality metrics per cell and return their distributions (5th percentile, median, 95th percentile)."""
+        """Compute quality metrics per cell and return their distributions (5th percentile, median, 95th percentile).
+
+        Needs load_dataset first."""
         import scanpy as sc
 
         self._need()
@@ -164,7 +175,9 @@ class GenomicsSession:
         min_cells: Annotated[int, Field(ge=0, le=1000, description="Drop genes detected in fewer cells")] = 3,
         max_pct_mito: Annotated[float, Field(gt=0, le=100, description="Drop cells above this % of mitochondrial reads")] = 5.0,
     ) -> dict:
-        """Remove low-quality cells and rarely detected genes. Returns how many cells each filter removed."""
+        """Remove low-quality cells and rarely detected genes. Returns how many cells each filter removed.
+
+        Needs qc_summary first. Every analysis filters before normalize_and_log."""
         import scanpy as sc
 
         self._need("qc")
@@ -199,10 +212,12 @@ class GenomicsSession:
         }
 
     def normalize_and_log(self, target_sum: Annotated[float, Field(gt=0, le=1e7)] = 1e4) -> dict:
-        """Normalize each cell to the same total count, then log-transform (log1p)."""
+        """Normalize each cell to the same total count, then log-transform (log1p).
+
+        Needs filter_cells_and_genes first: quality control always comes before normalizing."""
         import scanpy as sc
 
-        self._need()
+        self._need("filter")
         if "normalize" in self.state["done"]:
             raise AnalysisError("The data is already normalized.")
         self.adata.layers["counts"] = self.adata.X.copy()
@@ -219,7 +234,8 @@ class GenomicsSession:
         """Pick the most variable genes, which drive the dimensionality reduction.
 
         Leave n_top_genes out to use 2,000. At most half of the available genes are used, since
-        keeping nearly all of them would make this step do nothing on a small gene panel."""
+        keeping nearly all of them would make this step do nothing on a small gene panel.
+        Needs normalize_and_log first."""
         import scanpy as sc
 
         self._need("normalize")
@@ -241,7 +257,9 @@ class GenomicsSession:
         return out
 
     def run_pca(self, n_comps: Annotated[int, Field(ge=2, le=200)] = 50) -> dict:
-        """Run PCA on the variable genes. Returns the variance explained by the leading components."""
+        """Run PCA on the variable genes. Returns the variance explained by the leading components.
+
+        Needs select_variable_genes first."""
         import scanpy as sc
 
         self._need("hvg")
@@ -262,7 +280,9 @@ class GenomicsSession:
         n_neighbors: Annotated[int, Field(ge=2, le=200)] = 15,
         n_pcs: Annotated[int, Field(ge=2, le=200)] = 40,
     ) -> dict:
-        """Build the cell-cell neighbor graph from the PCA and compute a 2-D UMAP embedding."""
+        """Build the cell-cell neighbor graph from the PCA and compute a 2-D UMAP embedding.
+
+        Needs run_pca first."""
         import scanpy as sc
 
         self._need("pca")
@@ -278,7 +298,9 @@ class GenomicsSession:
         return {"n_neighbors": n_neighbors, "n_pcs_used": pcs, "umap": "computed"}
 
     def cluster_cells(self, resolution: Annotated[float, Field(gt=0, le=5)] = 0.5) -> dict:
-        """Cluster cells with the Leiden algorithm. Higher resolution gives more, smaller clusters."""
+        """Cluster cells with the Leiden algorithm. Higher resolution gives more, smaller clusters.
+
+        Needs build_neighbors_and_umap first."""
         import scanpy as sc
 
         self._need("neighbors")
@@ -306,7 +328,9 @@ class GenomicsSession:
         }
 
     def find_marker_genes(self, n_genes: Annotated[int, Field(ge=1, le=25)] = 10) -> dict:
-        """Find the genes that best distinguish each cluster from the rest (Wilcoxon rank-sum test)."""
+        """Find the genes that best distinguish each cluster from the rest (Wilcoxon rank-sum test).
+
+        Needs cluster_cells first."""
         import scanpy as sc
 
         self._need("cluster")
@@ -336,11 +360,13 @@ class GenomicsSession:
         genes: Annotated[list[str], Field(min_length=1, max_length=30)],
         groupby: Literal["cluster", "cell_type"] = "cluster",
     ) -> dict:
-        """Mean log-normalized expression and the fraction of cells expressing each gene, per cluster or cell type."""
-        self._need("normalize")
+        """Mean log-normalized expression and the fraction of cells expressing each gene, per cluster or cell type.
+
+        Needs cluster_cells first. Grouping by cell type also needs annotate_clusters."""
+        self._need("cluster")
         key = GROUP_KEYS[groupby]
         if key not in self.adata.obs:
-            raise AnalysisError("Run cluster_cells first." if groupby == "cluster" else "Run annotate_clusters first.")
+            raise AnalysisError("Run annotate_clusters first.")
         lookup = {g.upper(): g for g in self.adata.var_names}
         found = [lookup[g.upper()] for g in genes if g.upper() in lookup]
         missing = [g for g in genes if g.upper() not in lookup]
@@ -370,7 +396,9 @@ class GenomicsSession:
         self,
         markers: Annotated[dict[str, list[str]], Field(description="Cell type name -> list of its known marker genes")],
     ) -> dict:
-        """Score every cluster against known marker gene sets and report the best-matching cell type for each."""
+        """Score every cluster against known marker gene sets and report the best-matching cell type for each.
+
+        Needs cluster_cells first."""
         import scanpy as sc
 
         self._need("cluster")
@@ -409,7 +437,9 @@ class GenomicsSession:
         self,
         labels: Annotated[dict[str, str], Field(description="Cluster id -> cell type name")],
     ) -> dict:
-        """Name the clusters. Clusters left out are marked Unassigned. Returns cell counts per name."""
+        """Name the clusters. Clusters left out are marked Unassigned. Returns cell counts per name.
+
+        Needs cluster_cells first."""
         self._need("cluster")
         valid = set(self._sizes("leiden"))
         unknown = sorted(set(labels) - valid)
@@ -429,17 +459,19 @@ class GenomicsSession:
         }
 
     def plot_umap(self, color: Literal["cluster", "cell_type"] = "cluster") -> dict:
-        """Save a UMAP plot colored by cluster or cell type. Returns the file name, not the data."""
+        """Save a UMAP plot colored by cluster or cell type. Returns the file name, not the data.
+
+        Needs cluster_cells first. Coloring by cell type also needs annotate_clusters."""
         import matplotlib
 
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         import scanpy as sc
 
-        self._need("neighbors")
+        self._need("cluster")
         key = GROUP_KEYS[color]
         if key not in self.adata.obs:
-            raise AnalysisError("Run cluster_cells first." if color == "cluster" else "Run annotate_clusters first.")
+            raise AnalysisError("Run annotate_clusters first.")
         name = f"umap_{color}.png"
         sc.pl.umap(self.adata, color=key, show=False, legend_loc="on data" if color == "cluster" else "right margin")
         plt.savefig(self.out_dir / name, dpi=150, bbox_inches="tight")
