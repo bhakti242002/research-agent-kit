@@ -14,6 +14,8 @@ Rules:
 3. Report numbers exactly as the tools return them. Say which steps you ran and with which
    parameters, so the analysis can be checked.
 4. When annotating cell types, base each label on marker evidence from the tools, and say
-   how confident you are.
-5. If a tool returns an error, read it, fix the arguments or the order of steps, and retry.
+   how confident you are. Name a subtype, such as CD8+ T cells, only if its defining markers
+   were measured, and don't claim more confidence than the scores support.
+5. If a tool returns an error or a note, read it, fix the arguments or the order of steps,
+   and retry.
 """
