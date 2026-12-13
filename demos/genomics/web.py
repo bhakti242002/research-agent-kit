@@ -141,18 +141,36 @@ def create_app(
             raise HTTPException(400, f"Unknown plan '{req.plan}'. Choose from: {', '.join(PLANS)}.")
         if not req.offline and access_code is not None:
             if not hmac.compare_digest((req.access_code or "").strip().encode(), access_code.encode()):
-                raise HTTPException(403, "That access code isn't right. Replays work without one.")
+                raise HTTPException(
+                    403,
+                    "That access code isn't right. Check it with the person who shared "
+                    "this page, or use Demo without AI, which needs no code."
+                )
         if not req.offline and live_runs_left() == 0:
-            raise HTTPException(429, "Today's live runs are used up. Try a replay, or come back tomorrow.")
-        model = os.environ.get("AGENTKIT_MODEL") if model_locked else (req.model or os.environ.get("AGENTKIT_MODEL"))
+            raise HTTPException(
+                429,
+                "Today's live AI runs are used up. Try Demo without AI, or come back tomorrow."
+            )
+        # The server's model always wins, so a request can't switch to a pricier one. The page
+        # counts on this when it disables the model box.
+        model = os.environ.get("AGENTKIT_MODEL") or (None if model_locked else req.model)
         if not req.offline and not model:
-            raise HTTPException(400, "Enter a model name, or start the server with AGENTKIT_MODEL set.")
+            raise HTTPException(
+                400,
+                "The AI isn't set up on this server: no model name is set (AGENTKIT_MODEL). "
+                "Demo without AI still works."
+            )
         if not req.offline and not os.environ.get("OPENAI_API_KEY"):
             raise HTTPException(
-                400, "Start the server with OPENAI_API_KEY set. For a local endpoint such as Ollama, any value works."
+                400, "The AI isn't set up on this server: OPENAI_API_KEY is missing. "
+                "Demo without AI still works."
             )
         if not busy.acquire(blocking=False):
-            raise HTTPException(409, "A run is already in progress. Wait for it to finish, then try again.")
+            raise HTTPException(
+                409,
+                "Another analysis is running right now. Wait for it to finish, usually "
+                "under a minute, then press Run analysis again."
+            )
         try:
             rid = uuid.uuid4().hex[:10]
             out = run_dir(str(out_base), f"web-{rid}")
