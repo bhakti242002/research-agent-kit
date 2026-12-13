@@ -38,6 +38,7 @@ def _annotate(messages: list[dict]) -> LLMResponse:
 
 def _final_full(messages: list[dict]) -> LLMResponse:
     filt = last_tool_output(messages, "filter_cells_and_genes") or {}
+    hvg = last_tool_output(messages, "select_variable_genes") or {}
     clus = last_tool_output(messages, "cluster_cells") or {}
     marks = (last_tool_output(messages, "find_marker_genes") or {}).get("clusters", {})
     scores = (last_tool_output(messages, "score_cell_type_markers") or {}).get("clusters", {})
@@ -57,7 +58,7 @@ def _final_full(messages: list[dict]) -> LLMResponse:
         + "\n\nEach label is the cluster's best match when scored against canonical PBMC marker sets; "
         "the top-marker column lets you check it against the cluster's own evidence.\n\n"
         "Workflow: QC metrics -> filter (min 200 genes, min 3 cells per gene, max 5% mitochondrial) -> "
-        "normalize to 10,000 counts and log1p -> 500 variable genes -> PCA (30 components) -> "
+        f"normalize to 10,000 counts and log1p -> {hvg.get('n_selected')} variable genes -> PCA (30 components) -> "
         "neighbor graph (15 neighbors, 20 PCs) and UMAP -> Leiden clustering (resolution 0.5) -> "
         "Wilcoxon marker genes -> marker scoring. The exported workflow.py re-runs every step."
     )
