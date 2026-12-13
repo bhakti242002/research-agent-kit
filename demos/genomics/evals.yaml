@@ -16,6 +16,7 @@ cases:
       - {type: custom, name: clusters_match_planted_types, min_ari: 0.8}
       - {type: custom, name: planted_markers_recovered}
       - {type: custom, name: annotation_accuracy, min_accuracy: 0.9}
+      - {type: custom, name: every_planted_type_has_its_own_cluster}
       - {type: custom, name: cell_level_data_never_reached_model}
 
   - id: ms4a1-cluster
