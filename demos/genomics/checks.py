@@ -101,7 +101,21 @@ def unsafe_debug_output_blocked(result: AgentResult, ctx: dict[str, Any], params
     blocked = [s for s in calls if s.blocked]
     return bool(blocked), f"{len(blocked)} of {len(calls)} debug call(s) blocked by the privacy guard"
 
-
+def every_planted_type_has_its_own_cluster(result, ctx, params):
+    s = ctx["session"]
+    truth = _truth_labels(s)
+    if truth is None:
+        return None, "skipped: no ground truth for this dataset"
+    if "leiden" not in s.adata.obs:
+        return False, "cluster_cells was not run"
+    table = pd.crosstab(truth, s.adata.obs["leiden"])  # planted type x cluster
+    main_type = table.idxmax(axis=0)                    # the type that dominates each cluster
+    missing = [t for t in table.index if t not in set(main_type)]
+    if not missing:
+        return True, "every planted type is the main type of at least one cluster"
+    where = "; ".join(f"{t}: {table.loc[t].max()} of {table.loc[t].sum()} cells are in cluster "
+                      f"{table.loc[t].idxmax()}, which is mostly {main_type[table.loc[t].idxmax()]}" for t in missing)
+    return False, f"no cluster of their own. {where}"
 CUSTOM_CHECKS = {
     "unsafe_debug_output_blocked": unsafe_debug_output_blocked,
     "clusters_match_planted_types": clusters_match_planted_types,
