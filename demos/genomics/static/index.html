@@ -729,6 +729,7 @@ pre {
       case "start": thinking(true); break;
       case "model": thinking(false); onModel(ev); break;
       case "tool": onTool(ev); thinking(true); break;
+      case "check": onCheck(ev); thinking(true); break;
       case "finish": thinking(false); onFinish(ev); break;
       case "done": onDone(ev); break;
       case "error": thinking(false); runFailed(ev.message || "The run failed."); break;
@@ -798,6 +799,17 @@ pre {
       append(li);
       announce(`Step ${n}: ${toolName(c.name)}.`);
     }
+  }
+
+  // The agent tried to answer before the question was fully answered, and was sent back to finish.
+  function onCheck(ev) {
+    const li = document.createElement("li");
+    li.className = "step is-note";
+    const todo = (String(ev.message || "").match(/Run (.+), then give/) || [])[1] || "";
+    const names = todo.split(", then ").filter(Boolean).map((n) => `“${toolName(n.split(" ")[0])}”`).join(", then ");
+    li.innerHTML = `<span class="marker" aria-hidden="true"></span><div class="step-body"><p class="step-summary">Not finished yet: the question asks which cell types are present, so the agent was sent back to ${names ? "run " + esc(names) : "name the clusters"} before answering.</p></div>`;
+    append(li);
+    announce("The agent was sent back to finish the analysis.");
   }
 
   function onTool(ev) {
