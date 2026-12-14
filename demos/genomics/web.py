@@ -44,6 +44,8 @@ from .scripted import PLANS
 
 STATIC = HERE / "static"
 KEEP_RUNS = 50
+WARM = threading.Event()  # set once the startup warm-up is done; runs wait for it
+WARM.set()
 
 
 @dataclass
@@ -198,6 +200,7 @@ def create_app(
 
         def work() -> None:
             try:
+                WARM.wait(timeout=300)  # never analyse alongside the warm-up: they share scanpy and numba
                 result = agent.run(req.question)
                 run.push(save_outputs(session, result, req.question, llm.model, req.data, out))
             except Exception as e:  # report it on the page instead of failing silently
@@ -258,7 +261,8 @@ def main(argv: list[str] | None = None) -> None:
     print(f"Single-cell research agent: open http://{'localhost' if args.host in ('127.0.0.1', '0.0.0.0') else args.host}:{args.port}")
     if not args.no_warm_up:
         print("Warming up the analysis tools in the background...")
-        threading.Thread(target=warm_up, daemon=True).start()
+        WARM.clear()
+        threading.Thread(target=lambda: (warm_up(), WARM.set()), daemon=True).start()
     uvicorn.run(create_app(args.out, args.pace), host=args.host, port=args.port, log_level="warning")
 
 
