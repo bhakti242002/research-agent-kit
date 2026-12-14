@@ -44,5 +44,6 @@ def build(args: argparse.Namespace, out_dir: Path, script: str | None, debug_too
         max_turns=args.max_turns,
         tracer=tracer,
         output_guard=session.output_guard,
+        answer_check=session.check_answer,
     )
     return session, agent, tracer
