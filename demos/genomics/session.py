@@ -334,6 +334,9 @@ class GenomicsSession:
             key_added="leiden",
         )
         sizes = self._sizes("leiden")
+        if len(sizes) > self.adata.n_obs // 2:  # one cluster per cell: the neighbor graph is broken
+            raise AnalysisError("Clustering put almost every cell in its own cluster, so the neighbor graph is "
+                                "broken. Run build_neighbors_and_umap again, then cluster_cells.")
         self.state["done"].add("cluster")
         self.state.pop("markers", None)
         self.recorder.add(
