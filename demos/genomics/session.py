@@ -8,6 +8,7 @@ a message that tells the model which step comes first.
 
 from __future__ import annotations
 
+import re
 import warnings
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -24,6 +25,12 @@ from .workflow import WorkflowRecorder
 warnings.filterwarnings("ignore")
 
 GROUP_KEYS = {"cluster": "leiden", "cell_type": "cell_type"}
+
+# Questions that ask which cell types are present. Their answers must name the clusters.
+CELL_TYPE_QUESTION = re.compile(r"cell[\s-]*(types?|populations?)|\bpopulations?\b|types? of cells|kinds? of cells|\bannotat", re.I)
+# Surface-marker names used in labels, and the gene each one is measured by.
+MARKER_ALIASES = {"CD4": "CD4", "CD8": "CD8A", "CD16": "FCGR3A", "CD20": "MS4A1", "CD56": "NCAM1", "CD45": "PTPRC"}
+
 
 
 class AnalysisError(RuntimeError):
@@ -108,6 +115,19 @@ class GenomicsSession:
             )
         if missing:
             raise AnalysisError("Run " + ", then ".join(missing) + " first.")
+
+    def check_answer(self, task: str, steps: list) -> str | None:
+        """Before the final answer: a question about cell types needs named clusters and a plot of them."""
+        if not CELL_TYPE_QUESTION.search(task):
+            return None
+        ran = {s.name for s in steps if s.ok}
+        todo = [t for t in ("score_cell_type_markers", "annotate_clusters") if t not in ran]
+        if not any(s.ok and s.name == "plot_umap" and s.arguments.get("color") == "cell_type" for s in steps):
+            todo.append('plot_umap with color="cell_type"')
+        if not todo:
+            return None
+        return ("Not finished yet: the question asks which cell types are present, so the clusters must be "
+                "named. Run " + ", then ".join(todo) + ", then give your final answer.")
 
     def _sizes(self, key: str) -> dict[str, int]:
         return {str(k): int(v) for k, v in self.adata.obs[key].value_counts(sort=False).items()}
@@ -446,6 +466,14 @@ class GenomicsSession:
         if unknown:
             raise AnalysisError(f"Unknown cluster ids {unknown}. Valid ids: {sorted(valid, key=int)}")
         mapping = {str(k): str(v) for k, v in labels.items()}
+        measured = {g.upper() for g in self.adata.var_names}
+        for name in set(mapping.values()):
+            for marker in re.findall(r"\bCD\d+[A-Z]?\b", name.upper()):
+                if MARKER_ALIASES.get(marker, marker) not in measured:
+                    raise AnalysisError(
+                        f"The label '{name}' names {marker}, which isn't measured in this dataset. "
+                        "Use a label that the measured markers support, such as 'T cells'."
+                    )
         self.adata.obs["cell_type"] = self.adata.obs["leiden"].astype(str).map(mapping).fillna("Unassigned").astype("category")
         self.state["annotation"] = mapping
         self.recorder.add(
