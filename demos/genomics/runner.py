@@ -38,7 +38,7 @@ def make_agent(
             llm = ScriptedClient(plan(plan_name), model=f"scripted:{plan_name}")
         else:
             llm = OpenAIChatClient(model=model or None, base_url=base_url)
-    agent = Agent(llm, session.registry(), SYSTEM_PROMPT, max_turns=24, tracer=tracer, output_guard=session.output_guard)
+    agent = Agent(llm, session.registry(), SYSTEM_PROMPT, max_turns=24, tracer=tracer, output_guard=session.output_guard, answer_check=session.check_answer)
     return session, llm, agent
 
 
