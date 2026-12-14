@@ -17,6 +17,11 @@ OutputGuard = Callable[[str, Any], Any]
 """Called with (tool_name, output) after every tool run. Return the output (possibly
 changed) or raise to block it; the error text goes back to the model instead."""
 
+AnswerCheck = Callable[[str, list["ToolStep"]], "str | None"]
+"""Called with (task, steps) when the model tries to give its final answer. Return None to
+accept it, or a message saying what is still missing: the model gets that message and keeps
+working. Each run allows at most max_checks such messages, so a stuck model still finishes."""
+
 
 @dataclass
 class ToolStep:
@@ -58,6 +63,8 @@ class Agent:
         tracer: Tracer | None = None,
         output_guard: OutputGuard | None = None,
         max_output_chars: int = 6000,
+        answer_check: AnswerCheck | None = None,
+        max_checks: int = 2,
     ) -> None:
         self.llm = llm
         self.tools = tools
@@ -66,6 +73,8 @@ class Agent:
         self.tracer = tracer or Tracer()
         self.output_guard = output_guard
         self.max_output_chars = max_output_chars
+        self.answer_check = answer_check
+        self.max_checks = max_checks
 
     def run(self, task: str) -> AgentResult:
         t0 = time.time()
@@ -75,6 +84,7 @@ class Agent:
         ]
         steps: list[ToolStep] = []
         usage = {"prompt_tokens": 0, "completion_tokens": 0}
+        checks = 0
         self.tracer.log("start", task=task, model=self.llm.model, tools=self.tools.names(), max_turns=self.max_turns)
 
         for turn in range(1, self.max_turns + 1):
@@ -97,6 +107,12 @@ class Agent:
             )
 
             if not resp.tool_calls:
+                missing = self.answer_check(task, steps) if self.answer_check and checks < self.max_checks else None
+                if missing:  # not done yet: say what is missing and let the model continue
+                    checks += 1
+                    messages.append({"role": "user", "content": missing})
+                    self.tracer.log("check", message=missing)
+                    continue
                 answer = resp.content or ""
                 result = AgentResult(answer, steps, "answered", usage, messages, round(time.time() - t0, 3))
                 self.tracer.log("finish", reason="answered", answer=answer, usage=usage, seconds=result.seconds, n_tool_steps=len(steps))
